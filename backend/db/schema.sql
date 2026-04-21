@@ -23,30 +23,7 @@ create index if not exists idx_notes_user_id on notes(user_id);
 create index if not exists idx_users_email on users(email);
 create index if not exists idx_notes_created_at on notes(created_at desc);
 
--- enable row level security
-alter table users enable row level security;
-alter table notes enable row level security;
-
--- users can only see their own data
-create policy "users_can_read_own_data" on users
-  for select using (auth.uid() = id);
-
--- users can update their own data
-create policy "users_can_update_own_data" on users
-  for update using (auth.uid() = id);
-
--- users can only see their own notes
-create policy "users_can_read_own_notes" on notes
-  for select using (auth.uid() = user_id);
-
--- users can create notes
-create policy "users_can_create_notes" on notes
-  for insert with check (auth.uid() = user_id);
-
--- users can update their own notes
-create policy "users_can_update_own_notes" on notes
-  for update using (auth.uid() = user_id);
-
--- users can delete their own notes
-create policy "users_can_delete_own_notes" on notes
-  for delete using (auth.uid() = user_id);
+-- DISABLE Row Level Security (this backend uses custom JWT auth, not Supabase Auth)
+-- RLS policies using auth.uid() don't work with custom auth via anon key
+alter table users disable row level security;
+alter table notes disable row level security;
