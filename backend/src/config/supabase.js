@@ -2,10 +2,30 @@ import { createClient } from '@supabase/supabase-js';
 import logger from './logger.js';
 
 const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseKey = process.env.SUPABASE_KEY;
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+const readJwtPayload = (jwtToken) => {
+  const tokenParts = jwtToken.split('.');
+  if (tokenParts.length < 2) {
+    return null;
+  }
+
+  try {
+    const payload = JSON.parse(Buffer.from(tokenParts[1], 'base64url').toString('utf8'));
+    return payload;
+  } catch {
+    return null;
+  }
+};
 
 if (!supabaseUrl || !supabaseKey) {
-  logger.error('missing supabase environment variables');
+  logger.error('missing supabase environment variables (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY)');
+  process.exit(1);
+}
+
+const keyPayload = readJwtPayload(supabaseKey);
+if (!keyPayload || keyPayload.role !== 'service_role') {
+  logger.error('SUPABASE_SERVICE_ROLE_KEY is invalid or not a service role key');
   process.exit(1);
 }
 

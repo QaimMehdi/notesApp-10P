@@ -5,9 +5,10 @@ import logger from './config/logger.js';
 import { testConnection } from './config/supabase.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { requestLogger } from './middleware/logger.js';
+import authRoutes from './routes/authRoutes.js';
 
 const app = express();
-const PORT = process.env.PORT || 3001;
+const DEFAULT_PORT = Number(process.env.PORT || 3001);
 
 // middleware
 app.use(cors());
@@ -19,8 +20,33 @@ app.get('/api/health', (req, res) => {
   res.status(200).json({ message: 'server is running' });
 });
 
+// auth routes
+app.use('/api/auth', authRoutes);
+
 // error handling middleware
 app.use(errorHandler);
+
+const startListening = (initialPort) => {
+  const tryListen = (port) => {
+    const server = app.listen(port, () => {
+      logger.info(`server started on port ${port}`);
+    });
+
+    server.on('error', (error) => {
+      if (error.code === 'EADDRINUSE' && process.env.NODE_ENV === 'development') {
+        const nextPort = port + 1;
+        logger.warn(`port ${port} is in use, retrying on ${nextPort}`);
+        tryListen(nextPort);
+        return;
+      }
+
+      logger.error('failed to bind server port:', error);
+      process.exit(1);
+    });
+  };
+
+  tryListen(initialPort);
+};
 
 // initialize and start server
 const startServer = async () => {
@@ -31,9 +57,7 @@ const startServer = async () => {
       process.exit(1);
     }
 
-    app.listen(PORT, () => {
-      logger.info(`server started on port ${PORT}`);
-    });
+    startListening(DEFAULT_PORT);
   } catch (err) {
     logger.error('failed to start server:', err);
     process.exit(1);
