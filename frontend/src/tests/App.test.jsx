@@ -4,6 +4,6 @@ import App from '../App';
 describe('App Component', () => {
   it('renders without crashing', () => {
     render(<App />);
-    expect(screen.getByText('notes app')).toBeInTheDocument();
+    expect(screen.getByText('User Authentication')).toBeInTheDocument();
   });
 });
