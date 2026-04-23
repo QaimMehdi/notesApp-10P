@@ -25,6 +25,13 @@ export const signup = async (email, password, fullName) => {
       .eq('email', email.toLowerCase())
       .single();
 
+    if (queryError && queryError.code !== 'PGRST116') {
+      logger.error('error checking existing user:', queryError.message);
+      const error = new Error('failed to validate existing user');
+      error.statusCode = 500;
+      throw error;
+    }
+
     if (existingUser) {
       const error = new Error('email already registered');
       error.statusCode = 409;
@@ -88,6 +95,13 @@ export const signin = async (email, password) => {
       .select('id, email, full_name, password_hash')
       .eq('email', email.toLowerCase())
       .single();
+
+    if (queryError && queryError.code !== 'PGRST116') {
+      logger.error('error fetching user for signin:', queryError.message);
+      const error = new Error('failed to process signin');
+      error.statusCode = 500;
+      throw error;
+    }
 
     if (!user) {
       const error = new Error('invalid email or password');
