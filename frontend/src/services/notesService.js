@@ -1,2 +1,141 @@
-// placeholder for notes service - will be implemented in next phase
-export const notesService = {};
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001/api';
+
+const getAuthToken = () => {
+  return localStorage.getItem('authToken') || '';
+};
+
+const handleApiError = (error) => {
+  if (error.response?.data?.message) {
+    throw new Error(error.response.data.message);
+  }
+  if (error.message) {
+    throw new Error(error.message);
+  }
+  throw new Error('An unexpected error occurred');
+};
+
+export const notesService = {
+  // Create a new note
+  async createNote(title, content) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/notes`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getAuthToken()}`
+        },
+        body: JSON.stringify({ title, content })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Failed to create note');
+      }
+
+      const data = await response.json();
+      return data.data;
+    } catch (error) {
+      handleApiError(error);
+    }
+  },
+
+  // Get all notes for the user
+  async getNotes(options = {}) {
+    try {
+      const { limit = 50, offset = 0, sortBy = 'created_at', sortOrder = 'desc' } = options;
+      const params = new URLSearchParams({
+        limit,
+        offset,
+        sortBy,
+        sortOrder
+      });
+
+      const response = await fetch(`${API_BASE_URL}/notes?${params.toString()}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${getAuthToken()}`
+        }
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Failed to fetch notes');
+      }
+
+      const data = await response.json();
+      return {
+        notes: data.data,
+        pagination: data.pagination
+      };
+    } catch (error) {
+      handleApiError(error);
+    }
+  },
+
+  // Get a single note by ID
+  async getNoteById(noteId) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/notes/${noteId}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${getAuthToken()}`
+        }
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Failed to fetch note');
+      }
+
+      const data = await response.json();
+      return data.data;
+    } catch (error) {
+      handleApiError(error);
+    }
+  },
+
+  // Update a note
+  async updateNote(noteId, title, content) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/notes/${noteId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getAuthToken()}`
+        },
+        body: JSON.stringify({ title, content })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Failed to update note');
+      }
+
+      const data = await response.json();
+      return data.data;
+    } catch (error) {
+      handleApiError(error);
+    }
+  },
+
+  // Delete a note
+  async deleteNote(noteId) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/notes/${noteId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${getAuthToken()}`
+        }
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Failed to delete note');
+      }
+
+      return true;
+    } catch (error) {
+      handleApiError(error);
+    }
+  }
+};
