@@ -1,2 +1,234 @@
-// placeholder for notes service - will be implemented in next phase
-export const notesService = {};
+import logger from '../config/logger.js';
+import { supabase } from '../config/supabase.js';
+
+// Create a new note
+export const createNote = async (userId, title, content) => {
+  try {
+    if (!title || !title.trim()) {
+      const error = new Error('note title is required');
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const { data: newNote, error } = await supabase
+      .from('notes')
+      .insert([{
+        user_id: userId,
+        title: title.trim(),
+        content: content ? content.trim() : ''
+      }])
+      .select('id, user_id, title, content, created_at, updated_at')
+      .single();
+
+    if (error) {
+      logger.error('error creating note:', error.message);
+      const err = new Error('failed to create note');
+      err.statusCode = 500;
+      throw err;
+    }
+
+    logger.info(`note created successfully: ${newNote.id} by user ${userId}`);
+
+    return {
+      success: true,
+      note: newNote
+    };
+  } catch (err) {
+    logger.error('create note error:', err.message);
+    throw err;
+  }
+};
+
+// Get all notes for a user
+export const getNotesByUserId = async (userId, options = {}) => {
+  try {
+    const { sortBy = 'created_at', sortOrder = 'desc', limit = 50, offset = 0 } = options;
+
+    let query = supabase
+      .from('notes')
+      .select('id, user_id, title, content, created_at, updated_at', { count: 'exact' })
+      .eq('user_id', userId);
+
+    // Apply sorting
+    if (sortBy === 'title') {
+      query = query.order('title', { ascending: sortOrder === 'asc' });
+    } else {
+      query = query.order(sortBy, { ascending: sortOrder === 'asc' });
+    }
+
+    // Apply pagination
+    query = query.range(offset, offset + limit - 1);
+
+    const { data: notes, error, count } = await query;
+
+    if (error) {
+      logger.error('error fetching notes:', error.message);
+      const err = new Error('failed to fetch notes');
+      err.statusCode = 500;
+      throw err;
+    }
+
+    logger.info(`fetched ${notes.length} notes for user ${userId}`);
+
+    return {
+      success: true,
+      notes,
+      pagination: {
+        total: count,
+        offset,
+        limit,
+        returned: notes.length
+      }
+    };
+  } catch (err) {
+    logger.error('get notes error:', err.message);
+    throw err;
+  }
+};
+
+// Get a single note by ID (with ownership check)
+export const getNoteById = async (noteId, userId) => {
+  try {
+    const { data: note, error } = await supabase
+      .from('notes')
+      .select('id, user_id, title, content, created_at, updated_at')
+      .eq('id', noteId)
+      .eq('user_id', userId)
+      .single();
+
+    if (error && error.code === 'PGRST116') {
+      const err = new Error('note not found');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (error) {
+      logger.error('error fetching note:', error.message);
+      const err = new Error('failed to fetch note');
+      err.statusCode = 500;
+      throw err;
+    }
+
+    if (!note || note.user_id !== userId) {
+      const err = new Error('note not found or unauthorized');
+      err.statusCode = 403;
+      throw err;
+    }
+
+    logger.info(`note fetched: ${noteId} by user ${userId}`);
+
+    return {
+      success: true,
+      note
+    };
+  } catch (err) {
+    logger.error('get note error:', err.message);
+    throw err;
+  }
+};
+
+// Update a note (with ownership check)
+export const updateNote = async (noteId, userId, title, content) => {
+  try {
+    // Verify ownership first
+    const { data: existingNote, error: fetchError } = await supabase
+      .from('notes')
+      .select('user_id')
+      .eq('id', noteId)
+      .single();
+
+    if (fetchError && fetchError.code === 'PGRST116') {
+      const error = new Error('note not found');
+      error.statusCode = 404;
+      throw error;
+    }
+
+    if (!existingNote || existingNote.user_id !== userId) {
+      const error = new Error('unauthorized to update this note');
+      error.statusCode = 403;
+      throw error;
+    }
+
+    // Validate title
+    if (title !== undefined && (!title || !title.trim())) {
+      const error = new Error('note title cannot be empty');
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const updateData = {};
+    if (title !== undefined) updateData.title = title.trim();
+    if (content !== undefined) updateData.content = content ? content.trim() : '';
+    updateData.updated_at = new Date().toISOString();
+
+    const { data: updatedNote, error } = await supabase
+      .from('notes')
+      .update(updateData)
+      .eq('id', noteId)
+      .select('id, user_id, title, content, created_at, updated_at')
+      .single();
+
+    if (error) {
+      logger.error('error updating note:', error.message);
+      const err = new Error('failed to update note');
+      err.statusCode = 500;
+      throw err;
+    }
+
+    logger.info(`note updated: ${noteId} by user ${userId}`);
+
+    return {
+      success: true,
+      note: updatedNote
+    };
+  } catch (err) {
+    logger.error('update note error:', err.message);
+    throw err;
+  }
+};
+
+// Delete a note (with ownership check)
+export const deleteNote = async (noteId, userId) => {
+  try {
+    // Verify ownership first
+    const { data: existingNote, error: fetchError } = await supabase
+      .from('notes')
+      .select('user_id')
+      .eq('id', noteId)
+      .single();
+
+    if (fetchError && fetchError.code === 'PGRST116') {
+      const error = new Error('note not found');
+      error.statusCode = 404;
+      throw error;
+    }
+
+    if (!existingNote || existingNote.user_id !== userId) {
+      const error = new Error('unauthorized to delete this note');
+      error.statusCode = 403;
+      throw error;
+    }
+
+    const { error } = await supabase
+      .from('notes')
+      .delete()
+      .eq('id', noteId);
+
+    if (error) {
+      logger.error('error deleting note:', error.message);
+      const err = new Error('failed to delete note');
+      err.statusCode = 500;
+      throw err;
+    }
+
+    logger.info(`note deleted: ${noteId} by user ${userId}`);
+
+    return {
+      success: true,
+      message: 'note deleted successfully'
+    };
+  } catch (err) {
+    logger.error('delete note error:', err.message);
+    throw err;
+  }
+};
