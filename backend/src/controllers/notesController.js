@@ -1,0 +1,79 @@
+import {
+  createNote,
+  getNotesByUserId,
+  getNoteById,
+  updateNote,
+  deleteNote
+} from '../services/notesService.js';
+import { asyncHandler } from '../middleware/errorHandler.js';
+
+export const createNoteController = asyncHandler(async (req, res) => {
+  const { title, content } = req.body;
+  const userId = req.user.userId;
+
+  const result = await createNote(userId, title, content);
+
+  return res.status(201).json({
+    success: true,
+    message: 'note created successfully',
+    data: result.note
+  });
+});
+
+export const listNotesController = asyncHandler(async (req, res) => {
+  const userId = req.user.userId;
+  const { sortBy = 'created_at', sortOrder = 'desc', limit = 50, offset = 0 } = req.query;
+
+  const result = await getNotesByUserId(userId, {
+    sortBy,
+    sortOrder,
+    limit: Math.min(parseInt(limit, 10), 100), // max 100 per request
+    offset: Math.max(0, parseInt(offset, 10))
+  });
+
+  return res.status(200).json({
+    success: true,
+    message: 'notes fetched successfully',
+    data: result.notes,
+    pagination: result.pagination
+  });
+});
+
+export const getNoteController = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const userId = req.user.userId;
+
+  const result = await getNoteById(id, userId);
+
+  return res.status(200).json({
+    success: true,
+    message: 'note fetched successfully',
+    data: result.note
+  });
+});
+
+export const updateNoteController = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const { title, content } = req.body;
+  const userId = req.user.userId;
+
+  const result = await updateNote(id, userId, title, content);
+
+  return res.status(200).json({
+    success: true,
+    message: 'note updated successfully',
+    data: result.note
+  });
+});
+
+export const deleteNoteController = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const userId = req.user.userId;
+
+  const result = await deleteNote(id, userId);
+
+  return res.status(200).json({
+    success: true,
+    message: result.message
+  });
+});

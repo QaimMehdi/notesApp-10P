@@ -6,6 +6,7 @@ import { testConnection } from './config/supabase.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { requestLogger } from './middleware/logger.js';
 import authRoutes from './routes/authRoutes.js';
+import notesRoutes from './routes/notesRoutes.js';
 
 const app = express();
 const DEFAULT_PORT = Number(process.env.PORT || 3001);
@@ -22,6 +23,9 @@ app.get('/api/health', (req, res) => {
 
 // auth routes
 app.use('/api/auth', authRoutes);
+
+// notes routes
+app.use('/api/notes', notesRoutes);
 
 // error handling middleware
 app.use(errorHandler);
