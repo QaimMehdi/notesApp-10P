@@ -350,108 +350,51 @@ function App() {
 
         {/* Note Editor Modal */}
         {showNoteModal && (
-          <div style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.7)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000
-          }}>
-            <div style={{
-              backgroundColor: '#0e0e0e',
-              border: '2px solid #323232',
-              borderRadius: '6px',
-              padding: '2rem',
-              width: '90%',
-              maxWidth: '600px',
-              maxHeight: '80vh',
-              overflow: 'auto'
-            }}>
-              <h2 style={{ marginTop: 0, marginBottom: '1.5rem', color: '#f5f0df' }}>
+          <div className="modal-overlay" role="dialog" aria-modal="true">
+            <div className="modal-card">
+              <button type="button" className="modal-close" onClick={handleCloseNoteModal} aria-label="Close modal">
+                ×
+              </button>
+              <h2 className="modal-title">
                 {editingNote ? 'Edit Note' : 'Create New Note'}
               </h2>
 
               {notesError && (
-                <div style={{
-                  backgroundColor: '#fff5f5',
-                  color: '#d32f2f',
-                  padding: '1rem',
-                  borderRadius: '4px',
-                  marginBottom: '1rem',
-                  border: '1px solid #d32f2f'
-                }}>
+                <div className="modal-error">
                   {notesError}
                 </div>
               )}
 
               <form onSubmit={handleSaveNote}>
-                <div style={{ marginBottom: '1.5rem' }}>
-                  <label style={{ display: 'block', marginBottom: '0.5rem', color: '#cbcbcb', fontWeight: 600 }}>
-                    Title *
-                  </label>
+                <div className="modal-field">
+                  <label>Title *</label>
                   <input
                     type="text"
                     name="title"
                     value={noteFormData.title}
                     onChange={handleNoteFormChange}
                     placeholder="Note title"
-                    style={{
-                      width: '100%',
-                      padding: '0.75rem',
-                      backgroundColor: '#080808',
-                      border: '2px solid #4a4a4a',
-                      color: '#f5f0df',
-                      borderRadius: '4px',
-                      fontSize: '1rem',
-                      boxSizing: 'border-box'
-                    }}
+                    className="modal-input"
                     required
                   />
                 </div>
 
-                <div style={{ marginBottom: '1.5rem' }}>
-                  <label style={{ display: 'block', marginBottom: '0.5rem', color: '#cbcbcb', fontWeight: 600 }}>
-                    Content
-                  </label>
+                <div className="modal-field">
+                  <label>Content</label>
                   <textarea
                     name="content"
                     value={noteFormData.content}
                     onChange={handleNoteFormChange}
                     placeholder="Note content"
-                    style={{
-                      width: '100%',
-                      padding: '0.75rem',
-                      backgroundColor: '#080808',
-                      border: '2px solid #4a4a4a',
-                      color: '#f5f0df',
-                      borderRadius: '4px',
-                      fontSize: '1rem',
-                      minHeight: '200px',
-                      boxSizing: 'border-box',
-                      fontFamily: 'inherit'
-                    }}
+                    className="modal-textarea"
                   />
                 </div>
 
-                <div style={{ display: 'flex', gap: '1rem' }}>
-                  <button
-                    type="submit"
-                    className="submit-btn"
-                    style={{ flex: 1 }}
-                  >
+                <div className="modal-actions">
+                  <button type="submit" className="modal-primary-btn">
                     {editingNote ? 'Update Note' : 'Create Note'}
                   </button>
-                  <button
-                    type="button"
-                    className="mode-btn"
-                    onClick={handleCloseNoteModal}
-                    style={{ flex: 1 }}
-                  >
+                  <button type="button" className="modal-secondary-btn" onClick={handleCloseNoteModal}>
                     Cancel
                   </button>
                 </div>
