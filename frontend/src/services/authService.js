@@ -70,5 +70,31 @@ export const authService = {
     } catch (error) {
       throw error;
     }
+  },
+
+  async getProfile() {
+    try {
+      const token = localStorage.getItem('authToken');
+      if (!token) {
+        throw new Error('authorization token is required');
+      }
+
+      const response = await fetch(`${API_BASE_URL}/auth/me`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Failed to fetch profile');
+      }
+
+      const data = await response.json();
+      return data.data;
+    } catch (error) {
+      throw error;
+    }
   }
 };

@@ -17,13 +17,38 @@ function App() {
   const [showNoteModal, setShowNoteModal] = useState(false);
   const [editingNote, setEditingNote] = useState(null);
   const [noteFormData, setNoteFormData] = useState({ title: '', content: '' });
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState('');
 
-  // Check for existing auth token on mount and keep user logged in
+  // Check for existing auth token on mount and validate it with backend
   useEffect(() => {
-    const token = localStorage.getItem('authToken');
-    if (token && view === 'auth') {
-      setView('dashboard');
-    }
+    const validateToken = async () => {
+      const token = localStorage.getItem('authToken');
+      if (!token) {
+        setAuthLoading(false);
+        return;
+      }
+
+      setAuthError('');
+      setAuthLoading(true);
+
+      try {
+        const profile = await authService.getProfile();
+        setUser(profile);
+        setView('dashboard');
+      } catch (error) {
+        localStorage.removeItem('authToken');
+        setUser(null);
+        setView('auth');
+        setMode('login');
+        setAuthError(error.message);
+      } finally {
+        setAuthLoading(false);
+      }
+    };
+
+    validateToken();
   }, []);
 
   const modeContent = useMemo(
@@ -90,17 +115,21 @@ function App() {
     setIsSubmitting(true);
 
     try {
+      let result;
+
       if (mode === 'login') {
-        await authService.signIn(formData);
+        result = await authService.signIn(formData);
         setSuccessMessage('Signed in successfully.');
       } else {
-        await authService.signUp({
+        result = await authService.signUp({
           email: formData.email,
           password: formData.password,
           fullName: formData.fullName
         });
         setSuccessMessage('Account created successfully.');
       }
+
+      setUser(result.user);
       setView('dashboard');
     } catch (error) {
       setErrorMessage(error.message);
@@ -115,12 +144,13 @@ function App() {
 
     try {
       await authService.signOut();
+      setUser(null);
     } catch (error) {
       setErrorMessage(error.message);
     } finally {
       setView('auth');
       setMode('login');
-      setFormData({ email: '', password: '' });
+      setFormData({ email: '', password: '', fullName: '' });
       setNotes([]);
       setNoteFormData({ title: '', content: '' });
       setEditingNote(null);
@@ -190,6 +220,21 @@ function App() {
     }
   };
 
+  if (authLoading) {
+    return (
+      <div className="loading-screen" style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        color: '#f5f0df',
+        background: '#040404'
+      }}>
+        <p style={{ fontSize: '1rem', letterSpacing: '0.08em' }}>Checking authentication...</p>
+      </div>
+    );
+  }
+
   if (view === 'dashboard') {
     return (
       <div className="dashboard-page">
@@ -197,6 +242,11 @@ function App() {
           <aside className="dashboard-sidebar">
             <p className="auth-kicker">Notes Workspace</p>
             <h1>Dashboard</h1>
+            {user && (
+              <p className="dashboard-user-meta" style={{ color: '#9f9f9f', margin: '0.75rem 0 1rem', fontSize: '0.92rem', letterSpacing: '0.06em' }}>
+                Signed in as {user.email || user.fullName || 'User'}
+              </p>
+            )}
             <p className="dashboard-sidebar-copy">
               Keep your notes clean, searchable, and ready for your next PR update.
             </p>
