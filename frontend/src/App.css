@@ -653,6 +653,50 @@
   border-color: #4a4a4a;
 }
 
+.modal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+.toolbar-btn {
+  background: #111;
+  color: #f5f0df;
+  border: 1px solid #3a3a3a;
+  padding: 0.55rem 0.75rem;
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+}
+
+.toolbar-btn:hover {
+  background: #171717;
+  border-color: #2d7a6f;
+}
+
+.rich-text-editor {
+  min-height: 180px;
+  border: 2px solid #2f4f48;
+  background: #08120f;
+  color: #f5f0df;
+  padding: 1rem;
+  font-size: 1rem;
+  box-sizing: border-box;
+  line-height: 1.5;
+  overflow-y: auto;
+}
+
+.note-card-body {
+  margin: 0;
+  color: #d8d8d8;
+  line-height: 1.5;
+  max-height: 7.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (max-width: 980px) {
   .auth-shell {
     grid-template-columns: 1fr;

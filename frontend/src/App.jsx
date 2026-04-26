@@ -4,7 +4,7 @@ import { authService } from './services/authService.js';
 import { notesService } from './services/notesService.js';
 
 function App() {
-  const [view, setView] = useState('auth');
+  const [route, setRoute] = useState(window.location.hash || '#/login');
   const [mode, setMode] = useState('login');
   const [formData, setFormData] = useState({ email: '', password: '', fullName: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -21,12 +21,34 @@ function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState('');
 
-  // Check for existing auth token on mount and validate it with backend
+  const navigate = (nextRoute) => {
+    window.location.hash = nextRoute;
+    setRoute(nextRoute);
+  };
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      const nextRoute = window.location.hash || '#/login';
+      if (nextRoute !== '#/login' && nextRoute !== '#/dashboard') {
+        window.location.hash = '#/login';
+        setRoute('#/login');
+        return;
+      }
+      setRoute(nextRoute);
+    };
+
+    window.addEventListener('hashchange', handleHashChange);
+    handleHashChange();
+
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
   useEffect(() => {
     const validateToken = async () => {
       const token = localStorage.getItem('authToken');
       if (!token) {
         setAuthLoading(false);
+        navigate('#/login');
         return;
       }
 
@@ -36,13 +58,13 @@ function App() {
       try {
         const profile = await authService.getProfile();
         setUser(profile);
-        setView('dashboard');
+        navigate('#/dashboard');
       } catch (error) {
         localStorage.removeItem('authToken');
         setUser(null);
-        setView('auth');
         setMode('login');
         setAuthError(error.message);
+        navigate('#/login');
       } finally {
         setAuthLoading(false);
       }
@@ -50,6 +72,17 @@ function App() {
 
     validateToken();
   }, []);
+
+  useEffect(() => {
+    if (!authLoading) {
+      if (route === '#/dashboard' && !user) {
+        navigate('#/login');
+      }
+      if (route === '#/login' && user) {
+        navigate('#/dashboard');
+      }
+    }
+  }, [route, user, authLoading]);
 
   const modeContent = useMemo(
     () => ({
@@ -75,16 +108,17 @@ function App() {
     }
 
     return notes.filter((note) => {
+      const plainContent = note.content ? note.content.replace(/<[^>]+>/g, '').toLowerCase() : '';
       return (
         note.title.toLowerCase().includes(normalizedQuery) ||
-        note.content.toLowerCase().includes(normalizedQuery)
+        plainContent.includes(normalizedQuery)
       );
     });
   }, [notes, searchQuery]);
 
   // Fetch notes when entering dashboard
   useEffect(() => {
-    if (view === 'dashboard') {
+    if (route === '#/dashboard') {
       const fetchNotes = async () => {
         setIsLoadingNotes(true);
         setNotesError('');
@@ -101,7 +135,7 @@ function App() {
 
       fetchNotes();
     }
-  }, [view]);
+  }, [route]);
 
   const handleInputChange = (event) => {
     const { name, value } = event.target;
@@ -130,7 +164,7 @@ function App() {
       }
 
       setUser(result.user);
-      setView('dashboard');
+      navigate('#/dashboard');
     } catch (error) {
       setErrorMessage(error.message);
     } finally {
@@ -148,7 +182,7 @@ function App() {
     } catch (error) {
       setErrorMessage(error.message);
     } finally {
-      setView('auth');
+      navigate('#/login');
       setMode('login');
       setFormData({ email: '', password: '', fullName: '' });
       setNotes([]);
@@ -235,7 +269,22 @@ function App() {
     );
   }
 
-  if (view === 'dashboard') {
+  if (authLoading) {
+    return (
+      <div className="loading-screen" style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        color: '#f5f0df',
+        background: '#040404'
+      }}>
+        <p style={{ fontSize: '1rem', letterSpacing: '0.08em' }}>Checking authentication...</p>
+      </div>
+    );
+  }
+
+  if (route === '#/dashboard' && user) {
     return (
       <div className="dashboard-page">
         <section className="dashboard-shell">
@@ -324,7 +373,7 @@ function App() {
                       </span>
                     </div>
                     <h2>{note.title}</h2>
-                    <p>{note.content}</p>
+                    <div className="note-card-body" dangerouslySetInnerHTML={{ __html: note.content || '' }} />
                     <div className="note-card-actions">
                       <button 
                         type="button" 
@@ -381,12 +430,29 @@ function App() {
 
                 <div className="modal-field">
                   <label>Content</label>
-                  <textarea
-                    name="content"
-                    value={noteFormData.content}
-                    onChange={handleNoteFormChange}
-                    placeholder="Note content"
-                    className="modal-textarea"
+                  <div className="modal-toolbar">
+                    <button type="button" className="toolbar-btn" onClick={() => document.execCommand('bold', false, null)}>
+                      B
+                    </button>
+                    <button type="button" className="toolbar-btn" onClick={() => document.execCommand('italic', false, null)}>
+                      I
+                    </button>
+                    <button type="button" className="toolbar-btn" onClick={() => document.execCommand('underline', false, null)}>
+                      U
+                    </button>
+                    <button type="button" className="toolbar-btn" onClick={() => document.execCommand('insertUnorderedList', false, null)}>
+                      • List
+                    </button>
+                    <button type="button" className="toolbar-btn" onClick={() => document.execCommand('insertOrderedList', false, null)}>
+                      1. List
+                    </button>
+                  </div>
+                  <div
+                    className="rich-text-editor"
+                    contentEditable
+                    suppressContentEditableWarning
+                    onInput={(event) => setNoteFormData(prev => ({ ...prev, content: event.currentTarget.innerHTML }))}
+                    dangerouslySetInnerHTML={{ __html: noteFormData.content || '' }}
                   />
                 </div>
 

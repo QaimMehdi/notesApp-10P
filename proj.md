@@ -21,11 +21,12 @@ This file tracks the current implementation status of the Notes App based on the
 - Frontend token persistence added so reload can retain auth state
 - Frontend auth persistence now validates stored JWT with backend `/api/auth/me`
 - Note editor modal UI polished with improved dashboard styling and better modal controls
+- Rich text editing added to the note editor with bold/italic/underline and list tools
+- Frontend route protection improved with hash-based guarded routing
+- Session expiration/unauthorized handling improved by clearing invalid JWTs and redirecting to login
 
 ### ⚠️ Partially Completed / In progress
-- Modal note editor exists, but rich text editing is not implemented yet
-- Full refresh token / session expiration flow is still pending
-- Frontend route protection is still basic
+- UI polish and additional user experience refinements remain optional
 
 ### ❌ Remaining
 - Add unit tests for backend with Mocha/Chai
