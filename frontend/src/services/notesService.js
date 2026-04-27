@@ -105,7 +105,7 @@ export const notesService = {
   },
 
   // Update a note
-  async updateNote(noteId, title, content) {
+  async updateNote(noteId, title, content, pinned, archived) {
     try {
       const response = await fetch(`${API_BASE_URL}/notes/${noteId}`, {
         method: 'PUT',
@@ -113,7 +113,7 @@ export const notesService = {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${getAuthToken()}`
         },
-        body: JSON.stringify({ title, content })
+        body: JSON.stringify({ title, content, pinned, archived })
       });
 
       if (!response.ok) {

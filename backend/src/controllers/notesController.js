@@ -54,10 +54,10 @@ export const getNoteController = asyncHandler(async (req, res) => {
 
 export const updateNoteController = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const { title, content } = req.body;
+  const { title, content, pinned, archived } = req.body;
   const userId = req.user.userId;
 
-  const result = await updateNote(id, userId, title, content);
+  const result = await updateNote(id, userId, title, content, pinned, archived);
 
   return res.status(200).json({
     success: true,

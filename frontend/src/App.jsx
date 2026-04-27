@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import './App.css';
 import { authService } from './services/authService.js';
 import { notesService } from './services/notesService.js';
@@ -20,6 +20,30 @@ function App() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState('');
+  const [filterMode, setFilterMode] = useState('all');
+  const [openMenuId, setOpenMenuId] = useState(null);
+  const editorRef = useRef(null);
+
+  // Initialize editor content when modal opens with a note
+  useEffect(() => {
+    if (showNoteModal && editorRef.current && noteFormData.content !== undefined) {
+      // Use requestAnimationFrame to ensure DOM is ready
+      requestAnimationFrame(() => {
+        if (editorRef.current) {
+          editorRef.current.innerHTML = noteFormData.content || '';
+          editorRef.current.focus();
+          
+          // Position cursor at the end (right side)
+          const range = document.createRange();
+          const sel = window.getSelection();
+          range.selectNodeContents(editorRef.current);
+          range.collapse(false); // Collapse to end
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+      });
+    }
+  }, [showNoteModal, editingNote?.id]); // Reinit when modal opens or different note is selected
 
   const navigate = (nextRoute) => {
     window.location.hash = nextRoute;
@@ -103,18 +127,34 @@ function App() {
   const filteredNotes = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
 
-    if (!normalizedQuery) {
-      return notes;
+    // Filter by section first
+    let filtered = notes;
+    if (filterMode === 'pinned') {
+      filtered = notes.filter(note => note.pinned && !note.archived);
+    } else if (filterMode === 'archive') {
+      filtered = notes.filter(note => note.archived);
+    } else {
+      // All notes: show non-archived, with pinned first
+      filtered = notes.filter(note => !note.archived);
+      filtered.sort((a, b) => {
+        if (a.pinned === b.pinned) return 0;
+        return a.pinned ? -1 : 1;
+      });
     }
 
-    return notes.filter((note) => {
+    // Then search
+    if (!normalizedQuery) {
+      return filtered;
+    }
+
+    return filtered.filter((note) => {
       const plainContent = note.content ? note.content.replace(/<[^>]+>/g, '').toLowerCase() : '';
       return (
         note.title.toLowerCase().includes(normalizedQuery) ||
         plainContent.includes(normalizedQuery)
       );
     });
-  }, [notes, searchQuery]);
+  }, [notes, searchQuery, filterMode]);
 
   // Fetch notes when entering dashboard
   useEffect(() => {
@@ -209,13 +249,7 @@ function App() {
     setNoteFormData({ title: '', content: '' });
   };
 
-  const handleNoteFormChange = (e) => {
-    const { name, value } = e.target;
-    setNoteFormData(prev => ({ ...prev, [name]: value }));
-  };
-
-  const handleSaveNote = async (e) => {
-    e.preventDefault();
+  const handleSaveAndCloseNote = async () => {
     setNotesError('');
 
     if (!noteFormData.title.trim()) {
@@ -239,16 +273,46 @@ function App() {
     }
   };
 
+  const handleNoteFormChange = (e) => {
+    const { name, value } = e.target;
+    setNoteFormData(prev => ({ ...prev, [name]: value }));
+  };
+
   const handleDeleteNote = async (noteId) => {
     if (!window.confirm('Are you sure you want to delete this note?')) {
       return;
     }
 
     setNotesError('');
+    setOpenMenuId(null);
     try {
       await notesService.deleteNote(noteId);
       setNotes(notes.filter(n => n.id !== noteId));
       setSuccessMessage('Note deleted successfully');
+    } catch (error) {
+      setNotesError(error.message);
+    }
+  };
+
+  const handleTogglePin = async (note) => {
+    setNotesError('');
+    setOpenMenuId(null);
+    try {
+      const updatedNote = await notesService.updateNote(note.id, note.title, note.content, !note.pinned, note.archived);
+      setNotes(notes.map(n => n.id === updatedNote.id ? updatedNote : n));
+      setSuccessMessage(updatedNote.pinned ? 'Note pinned' : 'Note unpinned');
+    } catch (error) {
+      setNotesError(error.message);
+    }
+  };
+
+  const handleToggleArchive = async (note) => {
+    setNotesError('');
+    setOpenMenuId(null);
+    try {
+      const updatedNote = await notesService.updateNote(note.id, note.title, note.content, note.pinned && !note.archived ? note.pinned : false, !note.archived);
+      setNotes(notes.map(n => n.id === updatedNote.id ? updatedNote : n));
+      setSuccessMessage(updatedNote.archived ? 'Note archived' : 'Note restored');
     } catch (error) {
       setNotesError(error.message);
     }
@@ -301,9 +365,27 @@ function App() {
             </p>
 
             <nav className="dashboard-nav" aria-label="Dashboard sections">
-              <button type="button" className="mode-btn dashboard-nav-btn active">All Notes</button>
-              <button type="button" className="mode-btn dashboard-nav-btn">Pinned</button>
-              <button type="button" className="mode-btn dashboard-nav-btn">Archive</button>
+              <button 
+                type="button" 
+                className={`mode-btn dashboard-nav-btn ${filterMode === 'all' ? 'active' : ''}`}
+                onClick={() => setFilterMode('all')}
+              >
+                All Notes
+              </button>
+              <button 
+                type="button" 
+                className={`mode-btn dashboard-nav-btn ${filterMode === 'pinned' ? 'active' : ''}`}
+                onClick={() => setFilterMode('pinned')}
+              >
+                Pinned
+              </button>
+              <button 
+                type="button" 
+                className={`mode-btn dashboard-nav-btn ${filterMode === 'archive' ? 'active' : ''}`}
+                onClick={() => setFilterMode('archive')}
+              >
+                Archive
+              </button>
             </nav>
 
             <button 
@@ -365,29 +447,82 @@ function App() {
                 </div>
               ) : (
                 filteredNotes.map((note) => (
-                  <article key={note.id} className="note-card">
+                  <article
+                    key={note.id}
+                    className="note-card"
+                    onClick={() => {
+                      setOpenMenuId(null);
+                      handleOpenNoteModal(note);
+                    }}
+                  >
                     <div className="note-card-head">
-                      <span className="note-tag">Note</span>
-                      <span className="note-time">
-                        {new Date(note.created_at).toLocaleDateString()}
-                      </span>
+                      <span className="note-tag">{note.pinned ? '📌 PINNED' : 'NOTE'}</span>
+                      <div className="note-card-head-meta">
+                        <span className="note-time">
+                          {new Date(note.created_at).toLocaleDateString()}
+                        </span>
+                        <div className="note-card-menu-container">
+                          <button
+                            type="button"
+                            className="note-card-menu-btn"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setOpenMenuId(openMenuId === note.id ? null : note.id);
+                            }}
+                            title="More options"
+                          >
+                            ⋮
+                          </button>
+                          {openMenuId === note.id && (
+                            <div className="note-card-dropdown">
+                              <button
+                                type="button"
+                                className="dropdown-item"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  handleToggleArchive(note);
+                                }}
+                              >
+                                {note.archived ? 'Restore' : 'Archive'}
+                              </button>
+                              <button
+                                type="button"
+                                className="dropdown-item dropdown-item-delete"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  handleDeleteNote(note.id);
+                                }}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     </div>
                     <h2>{note.title}</h2>
                     <div className="note-card-body" dangerouslySetInnerHTML={{ __html: note.content || '' }} />
-                    <div className="note-card-actions">
-                      <button 
-                        type="button" 
-                        className="mode-btn"
-                        onClick={() => handleOpenNoteModal(note)}
+                    <div className="note-card-bottom-actions">
+                      <button
+                        type="button"
+                        className="note-card-action-btn"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          handleOpenNoteModal(note);
+                          setOpenMenuId(null);
+                        }}
                       >
                         Edit
                       </button>
-                      <button 
-                        type="button" 
-                        className="mode-btn"
-                        onClick={() => handleDeleteNote(note.id)}
+                      <button
+                        type="button"
+                        className="note-card-action-btn"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          handleTogglePin(note);
+                        }}
                       >
-                        Delete
+                        {note.pinned ? 'Unpin' : 'Pin'}
                       </button>
                     </div>
                   </article>
@@ -399,14 +534,27 @@ function App() {
 
         {/* Note Editor Modal */}
         {showNoteModal && (
-          <div className="modal-overlay" role="dialog" aria-modal="true">
-            <div className="modal-card">
-              <button type="button" className="modal-close" onClick={handleCloseNoteModal} aria-label="Close modal">
-                ×
-              </button>
-              <h2 className="modal-title">
-                {editingNote ? 'Edit Note' : 'Create New Note'}
-              </h2>
+          <div
+            className="modal-overlay"
+            role="dialog"
+            aria-modal="true"
+            onClick={handleSaveAndCloseNote}
+          >
+            <div className="modal-card" onClick={(event) => event.stopPropagation()}>
+              <div className="modal-header-row">
+                <input
+                  type="text"
+                  name="title"
+                  value={noteFormData.title}
+                  onChange={handleNoteFormChange}
+                  placeholder="Title"
+                  className="modal-title-input"
+                  required
+                />
+                <button type="button" className="modal-pin-btn" aria-label="Pin note" title="Pin note">
+                  📌
+                </button>
+              </div>
 
               {notesError && (
                 <div className="modal-error">
@@ -414,55 +562,41 @@ function App() {
                 </div>
               )}
 
-              <form onSubmit={handleSaveNote}>
-                <div className="modal-field">
-                  <label>Title *</label>
-                  <input
-                    type="text"
-                    name="title"
-                    value={noteFormData.title}
-                    onChange={handleNoteFormChange}
-                    placeholder="Note title"
-                    className="modal-input"
-                    required
-                  />
-                </div>
+              <form className="modal-form">
+                <div
+                  ref={editorRef}
+                  className="rich-text-editor simple-editor"
+                  contentEditable
+                  suppressContentEditableWarning
+                  onInput={(event) => {
+                    const newContent = event.currentTarget.innerHTML;
+                    setNoteFormData(prev => ({ ...prev, content: newContent }));
+                  }}
+                />
 
-                <div className="modal-field">
-                  <label>Content</label>
-                  <div className="modal-toolbar">
-                    <button type="button" className="toolbar-btn" onClick={() => document.execCommand('bold', false, null)}>
-                      B
-                    </button>
-                    <button type="button" className="toolbar-btn" onClick={() => document.execCommand('italic', false, null)}>
-                      I
-                    </button>
-                    <button type="button" className="toolbar-btn" onClick={() => document.execCommand('underline', false, null)}>
-                      U
-                    </button>
-                    <button type="button" className="toolbar-btn" onClick={() => document.execCommand('insertUnorderedList', false, null)}>
-                      • List
-                    </button>
-                    <button type="button" className="toolbar-btn" onClick={() => document.execCommand('insertOrderedList', false, null)}>
-                      1. List
+                <div className="modal-footer-row">
+                  <div className="modal-icon-strip" aria-hidden="true">
+                    <button type="button" className="modal-icon-btn">A</button>
+                    <button type="button" className="modal-icon-btn">◔</button>
+                    <button type="button" className="modal-icon-btn">🔔</button>
+                    <button type="button" className="modal-icon-btn">👤+</button>
+                    <button type="button" className="modal-icon-btn">🖼</button>
+                    <button type="button" className="modal-icon-btn">📥</button>
+                    <button type="button" className="modal-icon-btn">⋮</button>
+                    <button type="button" className="modal-icon-btn">↶</button>
+                    <button type="button" className="modal-icon-btn">↷</button>
+                  </div>
+
+                  <div className="modal-footer-right">
+                    <span className="modal-edited-time">
+                      {editingNote
+                        ? `Edited at ${new Date(editingNote.updated_at || editingNote.created_at).toLocaleDateString()}`
+                        : 'Edited just now'}
+                    </span>
+                    <button type="button" className="modal-close-text-btn" onClick={handleSaveAndCloseNote}>
+                      Close
                     </button>
                   </div>
-                  <div
-                    className="rich-text-editor"
-                    contentEditable
-                    suppressContentEditableWarning
-                    onInput={(event) => setNoteFormData(prev => ({ ...prev, content: event.currentTarget.innerHTML }))}
-                    dangerouslySetInnerHTML={{ __html: noteFormData.content || '' }}
-                  />
-                </div>
-
-                <div className="modal-actions">
-                  <button type="submit" className="modal-primary-btn">
-                    {editingNote ? 'Update Note' : 'Create Note'}
-                  </button>
-                  <button type="button" className="modal-secondary-btn" onClick={handleCloseNoteModal}>
-                    Cancel
-                  </button>
                 </div>
               </form>
             </div>

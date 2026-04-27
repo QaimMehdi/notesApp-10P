@@ -62,7 +62,13 @@ export const getNotesByUserId = async (userId, options = {}) => {
     const { data: notes, error, count } = await query;
 
     if (error) {
-      logger.error('error fetching notes:', error.message);
+      logger.error('supabase error fetching notes:', {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+        hint: error.hint,
+        fullError: error
+      });
       const err = new Error('failed to fetch notes');
       err.statusCode = 500;
       throw err;
@@ -128,7 +134,7 @@ export const getNoteById = async (noteId, userId) => {
 };
 
 // Update a note (with ownership check)
-export const updateNote = async (noteId, userId, title, content) => {
+export const updateNote = async (noteId, userId, title, content, pinned, archived) => {
   try {
     // Verify ownership first
     const { data: existingNote, error: fetchError } = await supabase
@@ -159,17 +165,24 @@ export const updateNote = async (noteId, userId, title, content) => {
     const updateData = {};
     if (title !== undefined) updateData.title = title.trim();
     if (content !== undefined) updateData.content = content ? content.trim() : '';
+    if (pinned !== undefined) updateData.pinned = pinned;
+    if (archived !== undefined) updateData.archived = archived;
     updateData.updated_at = new Date().toISOString();
 
     const { data: updatedNote, error } = await supabase
       .from('notes')
       .update(updateData)
       .eq('id', noteId)
-      .select('id, user_id, title, content, created_at, updated_at')
+      .select('id, user_id, title, content, pinned, archived, created_at, updated_at')
       .single();
 
     if (error) {
-      logger.error('error updating note:', error.message);
+      logger.error('supabase error updating note:', {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+        hint: error.hint
+      });
       const err = new Error('failed to update note');
       err.statusCode = 500;
       throw err;
