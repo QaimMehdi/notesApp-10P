@@ -4,6 +4,13 @@ const getAuthToken = () => {
   return localStorage.getItem('authToken') || '';
 };
 
+const handleUnauthorized = (response) => {
+  if (response.status === 401 || response.status === 403) {
+    localStorage.removeItem('authToken');
+    window.location.hash = '#/login';
+  }
+};
+
 const handleApiError = (error) => {
   if (error.response?.data?.message) {
     throw new Error(error.response.data.message);
@@ -28,6 +35,7 @@ export const notesService = {
       });
 
       if (!response.ok) {
+        handleUnauthorized(response);
         const errorData = await response.json();
         throw new Error(errorData.message || 'Failed to create note');
       }
@@ -58,6 +66,7 @@ export const notesService = {
       });
 
       if (!response.ok) {
+        handleUnauthorized(response);
         const errorData = await response.json();
         throw new Error(errorData.message || 'Failed to fetch notes');
       }
@@ -83,6 +92,7 @@ export const notesService = {
       });
 
       if (!response.ok) {
+        handleUnauthorized(response);
         const errorData = await response.json();
         throw new Error(errorData.message || 'Failed to fetch note');
       }
@@ -95,7 +105,7 @@ export const notesService = {
   },
 
   // Update a note
-  async updateNote(noteId, title, content) {
+  async updateNote(noteId, title, content, pinned, archived) {
     try {
       const response = await fetch(`${API_BASE_URL}/notes/${noteId}`, {
         method: 'PUT',
@@ -103,10 +113,11 @@ export const notesService = {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${getAuthToken()}`
         },
-        body: JSON.stringify({ title, content })
+        body: JSON.stringify({ title, content, pinned, archived })
       });
 
       if (!response.ok) {
+        handleUnauthorized(response);
         const errorData = await response.json();
         throw new Error(errorData.message || 'Failed to update note');
       }
@@ -129,6 +140,7 @@ export const notesService = {
       });
 
       if (!response.ok) {
+        handleUnauthorized(response);
         const errorData = await response.json();
         throw new Error(errorData.message || 'Failed to delete note');
       }

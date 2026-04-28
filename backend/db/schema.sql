@@ -14,6 +14,8 @@ create table if not exists notes (
   user_id uuid not null references users(id) on delete cascade,
   title varchar(255) not null,
   content text,
+  pinned boolean default false,
+  archived boolean default false,
   created_at timestamp default now(),
   updated_at timestamp default now()
 );
@@ -23,7 +25,30 @@ create index if not exists idx_notes_user_id on notes(user_id);
 create index if not exists idx_users_email on users(email);
 create index if not exists idx_notes_created_at on notes(created_at desc);
 
--- DISABLE Row Level Security (this backend uses custom JWT auth, not Supabase Auth)
--- RLS policies using auth.uid() don't work with custom auth via anon key
-alter table users disable row level security;
-alter table notes disable row level security;
+-- enable row level security
+alter table users enable row level security;
+alter table notes enable row level security;
+
+-- users can only see their own data (using custom JWT userId claim)
+create policy "users_can_read_own_data" on users
+  for select using ((auth.jwt() ->> 'userId')::uuid = id);
+
+-- users can update their own data (using custom JWT userId claim)
+create policy "users_can_update_own_data" on users
+  for update using ((auth.jwt() ->> 'userId')::uuid = id);
+
+-- users can only see their own notes (using custom JWT userId claim)
+create policy "users_can_read_own_notes" on notes
+  for select using ((auth.jwt() ->> 'userId')::uuid = user_id);
+
+-- users can create notes (using custom JWT userId claim)
+create policy "users_can_create_notes" on notes
+  for insert with check ((auth.jwt() ->> 'userId')::uuid = user_id);
+
+-- users can update their own notes (using custom JWT userId claim)
+create policy "users_can_update_own_notes" on notes
+  for update using ((auth.jwt() ->> 'userId')::uuid = user_id);
+
+-- users can delete their own notes (using custom JWT userId claim)
+create policy "users_can_delete_own_notes" on notes
+  for delete using ((auth.jwt() ->> 'userId')::uuid = user_id);
