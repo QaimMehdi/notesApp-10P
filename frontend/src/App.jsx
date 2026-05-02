@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect, useRef } from 'react';
 import './App.css';
 import { authService } from './services/authService.js';
 import { notesService } from './services/notesService.js';
+import { RELOAD_QUOTES } from './data/reloadQuotes.js';
 
 function App() {
   const [route, setRoute] = useState(window.location.hash || '#/login');
@@ -23,6 +24,21 @@ function App() {
   const [filterMode, setFilterMode] = useState('all');
   const [openMenuId, setOpenMenuId] = useState(null);
   const editorRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const savedSelectionRef = useRef(null);
+  const linkPopoverRef = useRef(null);
+  const linkControlRef = useRef(null);
+  const [editHistory, setEditHistory] = useState([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
+  const [textCaseMode, setTextCaseMode] = useState('normal'); // 'normal', 'uppercase', 'lowercase', 'capitalize'
+  const [showLinkPopover, setShowLinkPopover] = useState(false);
+  const [linkUrl, setLinkUrl] = useState('');
+  const [linkPopoverPosition, setLinkPopoverPosition] = useState({ top: 96, left: 24 });
+
+  const reloadQuote = useMemo(
+    () => RELOAD_QUOTES[Math.floor(Math.random() * RELOAD_QUOTES.length)],
+    []
+  );
 
   // Initialize editor content when modal opens with a note
   useEffect(() => {
@@ -107,6 +123,21 @@ function App() {
       }
     }
   }, [route, user, authLoading]);
+
+  useEffect(() => {
+    if (!showLinkPopover) {
+      return undefined;
+    }
+
+    const handleOutsideClick = (event) => {
+      if (linkControlRef.current && !linkControlRef.current.contains(event.target)) {
+        handleCloseLinkPopover();
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [showLinkPopover]);
 
   const modeContent = useMemo(
     () => ({
@@ -232,13 +263,275 @@ function App() {
     }
   };
 
+  // Add to edit history
+  const addToHistory = (content) => {
+    setEditHistory(prev => [...prev.slice(0, historyIndex + 1), content]);
+    setHistoryIndex(prev => prev + 1);
+  };
+
+  const saveCurrentSelection = () => {
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || !editorRef.current) {
+      savedSelectionRef.current = null;
+      return;
+    }
+
+    const range = selection.getRangeAt(0);
+    if (editorRef.current.contains(range.commonAncestorContainer)) {
+      savedSelectionRef.current = range.cloneRange();
+    } else {
+      savedSelectionRef.current = null;
+    }
+  };
+
+  const restoreSavedSelection = () => {
+    if (!editorRef.current) {
+      return;
+    }
+
+    editorRef.current.focus();
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+
+    if (savedSelectionRef.current) {
+      selection.addRange(savedSelectionRef.current);
+      return;
+    }
+
+    const range = document.createRange();
+    range.selectNodeContents(editorRef.current);
+    range.collapse(false);
+    selection.addRange(range);
+  };
+
+  const normalizeUrl = (value) => {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      return '';
+    }
+    if (/^(https?:|mailto:|tel:|#)/i.test(trimmed)) {
+      return trimmed;
+    }
+    return `https://${trimmed}`;
+  };
+
+  const getSelectionRect = () => {
+    if (!savedSelectionRef.current) {
+      return null;
+    }
+
+    const range = savedSelectionRef.current;
+    const rect = range.getBoundingClientRect();
+    if (rect && (rect.width > 0 || rect.height > 0)) {
+      return rect;
+    }
+
+    const clientRects = range.getClientRects();
+    if (clientRects && clientRects.length > 0) {
+      return clientRects[0];
+    }
+
+    return null;
+  };
+
+  const positionLinkPopoverAboveSelection = () => {
+    const popoverWidth = 300;
+    const margin = 12;
+    const rect = getSelectionRect();
+
+    let left = 24;
+    let top = 96;
+
+    if (rect) {
+      left = rect.left + Math.max(rect.width / 2, 8) - popoverWidth / 2;
+      top = rect.top - 72;
+    } else if (editorRef.current) {
+      const editorRect = editorRef.current.getBoundingClientRect();
+      left = editorRect.left + 16;
+      top = editorRect.top + 16;
+    }
+
+    left = Math.max(margin, Math.min(left, window.innerWidth - popoverWidth - margin));
+    top = Math.max(margin, top);
+
+    setLinkPopoverPosition({ top, left });
+  };
+
+  const syncEditorContent = () => {
+    if (!editorRef.current) {
+      return;
+    }
+    const html = editorRef.current.innerHTML;
+    setNoteFormData((prev) => ({ ...prev, content: html }));
+    addToHistory(html);
+  };
+
+  // Undo handler
+  const handleUndo = () => {
+    if (historyIndex > 0) {
+      const newIndex = historyIndex - 1;
+      setHistoryIndex(newIndex);
+      const previousContent = editHistory[newIndex];
+      setNoteFormData(prev => ({ ...prev, content: previousContent }));
+      if (editorRef.current) {
+        editorRef.current.innerHTML = previousContent;
+      }
+    }
+  };
+
+  // Redo handler
+  const handleRedo = () => {
+    if (historyIndex < editHistory.length - 1) {
+      const newIndex = historyIndex + 1;
+      setHistoryIndex(newIndex);
+      const nextContent = editHistory[newIndex];
+      setNoteFormData(prev => ({ ...prev, content: nextContent }));
+      if (editorRef.current) {
+        editorRef.current.innerHTML = nextContent;
+      }
+    }
+  };
+
+  // Formatting functions
+  const applyFormat = (command, value = null) => {
+    document.execCommand(command, false, value);
+    editorRef.current?.focus();
+  };
+
+  const handleHeading1 = () => applyFormat('formatBlock', '<h1>');
+  const handleHeading2 = () => applyFormat('formatBlock', '<h2>');
+  const handleBold = () => applyFormat('bold');
+  const handleItalic = () => applyFormat('italic');
+  const handleUnderline = () => applyFormat('underline');
+  const handleStrikethrough = () => applyFormat('strikethrough');
+  
+  // Cycle through text case transformations
+  const handleTextCaseToggle = () => {
+    const selection = window.getSelection();
+    if (selection.toString().length === 0) {
+      alert('Please select text to transform');
+      return;
+    }
+
+    const selectedText = selection.toString();
+    let transformedText = '';
+    let nextMode = 'normal';
+
+    switch (textCaseMode) {
+      case 'normal':
+        transformedText = selectedText.toUpperCase();
+        nextMode = 'uppercase';
+        break;
+      case 'uppercase':
+        transformedText = selectedText.toLowerCase();
+        nextMode = 'lowercase';
+        break;
+      case 'lowercase':
+        transformedText = selectedText.charAt(0).toUpperCase() + selectedText.slice(1).toLowerCase();
+        nextMode = 'capitalize';
+        break;
+      case 'capitalize':
+        transformedText = selectedText;
+        nextMode = 'normal';
+        break;
+      default:
+        transformedText = selectedText.toUpperCase();
+        nextMode = 'uppercase';
+    }
+
+    // Apply the transformation
+    const range = selection.getRangeAt(0);
+    range.deleteContents();
+    range.insertNode(document.createTextNode(transformedText));
+    selection.removeAllRanges();
+    
+    setTextCaseMode(nextMode);
+    editorRef.current?.focus();
+  };
+
+  const handleLink = () => {
+    saveCurrentSelection();
+    positionLinkPopoverAboveSelection();
+    setShowLinkPopover(true);
+    setLinkUrl('');
+  };
+
+  const handleApplyLink = () => {
+    const url = normalizeUrl(linkUrl);
+    if (!url) {
+      return;
+    }
+
+    restoreSavedSelection();
+
+    const selection = window.getSelection();
+    if (selection && selection.toString().trim()) {
+      document.execCommand('createLink', false, url);
+    } else {
+      document.execCommand(
+        'insertHTML',
+        false,
+        `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`
+      );
+    }
+
+    setShowLinkPopover(false);
+    setLinkUrl('');
+    syncEditorContent();
+  };
+
+  const handleCloseLinkPopover = () => {
+    setShowLinkPopover(false);
+    setLinkUrl('');
+    editorRef.current?.focus();
+  };
+
+  const handleAddImage = () => {
+    saveCurrentSelection();
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+      fileInputRef.current.click();
+    }
+  };
+
+  const handleUploadFile = (event) => {
+    const file = event.target.files?.[0];
+    if (!file || !editorRef.current) {
+      return;
+    }
+
+    restoreSavedSelection();
+
+    if (file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.execCommand('insertImage', false, reader.result);
+        syncEditorContent();
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    document.execCommand(
+      'insertHTML',
+      false,
+      `<a href="${objectUrl}" download="${file.name}" target="_blank" rel="noopener noreferrer">${file.name}</a>`
+    );
+    syncEditorContent();
+  };
+
   const handleOpenNoteModal = (note = null) => {
     if (note) {
       setEditingNote(note);
       setNoteFormData({ title: note.title, content: note.content });
+      setEditHistory([note.content]);
+      setHistoryIndex(0);
     } else {
       setEditingNote(null);
       setNoteFormData({ title: '', content: '' });
+      setEditHistory(['']);
+      setHistoryIndex(0);
     }
     setShowNoteModal(true);
   };
@@ -247,6 +540,8 @@ function App() {
     setShowNoteModal(false);
     setEditingNote(null);
     setNoteFormData({ title: '', content: '' });
+    setShowLinkPopover(false);
+    setLinkUrl('');
   };
 
   const handleSaveAndCloseNote = async () => {
@@ -318,32 +613,24 @@ function App() {
     }
   };
 
-  if (authLoading) {
-    return (
-      <div className="loading-screen" style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        color: '#f5f0df',
-        background: '#040404'
-      }}>
-        <p style={{ fontSize: '1rem', letterSpacing: '0.08em' }}>Checking authentication...</p>
-      </div>
-    );
-  }
+  const handleNoteContentLinkClick = (event) => {
+    const linkElement = event.target.closest('a');
+    if (!linkElement?.href) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    window.open(linkElement.href, '_blank', 'noopener,noreferrer');
+  };
 
   if (authLoading) {
     return (
-      <div className="loading-screen" style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        color: '#f5f0df',
-        background: '#040404'
-      }}>
-        <p style={{ fontSize: '1rem', letterSpacing: '0.08em' }}>Checking authentication...</p>
+      <div className="quote-loading-screen">
+        <div className="quote-loading-card">
+          <p className="quote-loading-tag">Daily Vibe</p>
+          <blockquote className="quote-loading-text">"{reloadQuote}"</blockquote>
+        </div>
       </div>
     );
   }
@@ -501,7 +788,11 @@ function App() {
                       </div>
                     </div>
                     <h2>{note.title}</h2>
-                    <div className="note-card-body" dangerouslySetInnerHTML={{ __html: note.content || '' }} />
+                    <div
+                      className="note-card-body"
+                      onClick={handleNoteContentLinkClick}
+                      dangerouslySetInnerHTML={{ __html: note.content || '' }}
+                    />
                     <div className="note-card-bottom-actions">
                       <button
                         type="button"
@@ -563,28 +854,104 @@ function App() {
               )}
 
               <form className="modal-form">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,.pdf,.doc,.docx,.txt,.rtf,.xlsx,.xls,.ppt,.pptx"
+                  className="hidden-file-input"
+                  onChange={handleUploadFile}
+                />
                 <div
                   ref={editorRef}
                   className="rich-text-editor simple-editor"
                   contentEditable
                   suppressContentEditableWarning
+                  onClick={(event) => {
+                    const linkElement = event.target.closest('a');
+                    if (linkElement?.href) {
+                      event.preventDefault();
+                      window.open(linkElement.href, '_blank', 'noopener,noreferrer');
+                      return;
+                    }
+
+                    if (showLinkPopover) {
+                      handleCloseLinkPopover();
+                    }
+                  }}
                   onInput={(event) => {
                     const newContent = event.currentTarget.innerHTML;
                     setNoteFormData(prev => ({ ...prev, content: newContent }));
+                    addToHistory(newContent);
                   }}
                 />
 
                 <div className="modal-footer-row">
-                  <div className="modal-icon-strip" aria-hidden="true">
-                    <button type="button" className="modal-icon-btn">A</button>
-                    <button type="button" className="modal-icon-btn">◔</button>
-                    <button type="button" className="modal-icon-btn">🔔</button>
-                    <button type="button" className="modal-icon-btn">👤+</button>
-                    <button type="button" className="modal-icon-btn">🖼</button>
-                    <button type="button" className="modal-icon-btn">📥</button>
-                    <button type="button" className="modal-icon-btn">⋮</button>
-                    <button type="button" className="modal-icon-btn">↶</button>
-                    <button type="button" className="modal-icon-btn">↷</button>
+                  <div className="modal-icon-strip" aria-hidden="false">
+                    <div className="modal-toolbar-row">
+                      <button type="button" className="modal-icon-btn" onClick={handleHeading1} title="Heading 1">H1</button>
+                      <button type="button" className="modal-icon-btn" onClick={handleHeading2} title="Heading 2">H2</button>
+                      <button type="button" className="modal-icon-btn" onClick={handleTextCaseToggle} title="Toggle text case (UPPERCASE → lowercase → Capitalize)">Aa</button>
+                      <button type="button" className="modal-icon-btn" onClick={handleBold} title="Bold"><strong>B</strong></button>
+                      <button type="button" className="modal-icon-btn" onClick={handleItalic} title="Italic"><em>I</em></button>
+                      <button type="button" className="modal-icon-btn" onClick={handleUnderline} title="Underline"><u>U</u></button>
+                      <button type="button" className="modal-icon-btn" onClick={handleStrikethrough} title="Strikethrough"><s>S</s></button>
+                    </div>
+
+                    <div className="modal-toolbar-row">
+                      <div className="modal-link-control" ref={linkControlRef}>
+                        <button
+                          type="button"
+                          className="modal-icon-btn"
+                          onMouseDown={(event) => {
+                            event.preventDefault();
+                            saveCurrentSelection();
+                          }}
+                          onClick={handleLink}
+                          title="Add link"
+                        >
+                          🔗
+                        </button>
+                        {showLinkPopover && (
+                          <div
+                            ref={linkPopoverRef}
+                            className="link-popover"
+                            style={{ top: `${linkPopoverPosition.top}px`, left: `${linkPopoverPosition.left}px` }}
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            <span className="link-popover-icon">🔗</span>
+                            <input
+                              type="text"
+                              value={linkUrl}
+                              onChange={(event) => setLinkUrl(event.target.value)}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault();
+                                  handleApplyLink();
+                                }
+                                if (event.key === 'Escape') {
+                                  event.preventDefault();
+                                  handleCloseLinkPopover();
+                                }
+                              }}
+                              placeholder="Type or paste a link"
+                              className="link-popover-input"
+                              autoFocus
+                            />
+                            <button
+                              type="button"
+                              className="link-popover-apply"
+                              onClick={handleApplyLink}
+                              disabled={!linkUrl.trim()}
+                            >
+                              Apply
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      <button type="button" className="modal-icon-btn" onClick={handleAddImage} title="Add image">🖼</button>
+                      <button type="button" className="modal-icon-btn" onClick={handleUndo} title="Undo" disabled={historyIndex <= 0}>↶</button>
+                      <button type="button" className="modal-icon-btn" onClick={handleRedo} title="Redo" disabled={historyIndex >= editHistory.length - 1}>↷</button>
+                    </div>
                   </div>
 
                   <div className="modal-footer-right">
