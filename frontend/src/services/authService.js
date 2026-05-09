@@ -1,31 +1,43 @@
+import { supabase } from '../utils/supabaseClient.js';
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001/api';
+
+const syncAuthToken = async () => {
+  const { data, error } = await supabase.auth.getSession();
+
+  if (error) {
+    throw error;
+  }
+
+  const token = data.session?.access_token || '';
+
+  if (token) {
+    localStorage.setItem('authToken', token);
+  } else {
+    localStorage.removeItem('authToken');
+  }
+
+  return token;
+};
 
 export const authService = {
   async signIn({ email, password }) {
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/signin`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ email, password })
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password
       });
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to sign in');
+      if (error) {
+        throw new Error(error.message || 'Failed to sign in');
       }
 
-      const data = await response.json();
-      
-      // Store the JWT token in localStorage
-      if (data.data?.token) {
-        localStorage.setItem('authToken', data.data.token);
-      }
+      const token = await syncAuthToken();
+      const profile = await this.getProfile();
 
       return {
-        user: data.data.user || null,
-        token: data.data.token || null
+        user: profile || data.user || null,
+        token
       };
     } catch (error) {
       throw error;
@@ -34,29 +46,26 @@ export const authService = {
 
   async signUp({ email, password, fullName }) {
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/signup`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ email, password, fullName })
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: fullName.trim()
+          }
+        }
       });
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to create account');
+      if (error) {
+        throw new Error(error.message || 'Failed to create account');
       }
 
-      const data = await response.json();
-      
-      // Store the JWT token in localStorage
-      if (data.data?.token) {
-        localStorage.setItem('authToken', data.data.token);
-      }
+      const token = await syncAuthToken();
 
       return {
-        user: data.data.user || null,
-        token: data.data.token || null
+        user: data.user || null,
+        token: token || data.session?.access_token || null,
+        requiresVerification: !data.session
       };
     } catch (error) {
       throw error;
@@ -65,7 +74,7 @@ export const authService = {
 
   async signOut() {
     try {
-      // Clear the token from localStorage
+      await supabase.auth.signOut();
       localStorage.removeItem('authToken');
     } catch (error) {
       throw error;
@@ -74,7 +83,7 @@ export const authService = {
 
   async getProfile() {
     try {
-      const token = localStorage.getItem('authToken');
+      const token = await syncAuthToken();
       if (!token) {
         throw new Error('authorization token is required');
       }
