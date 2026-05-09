@@ -1,34 +1,45 @@
+import logger from '../config/logger.js';
 import { signup, signin, getUserById } from '../services/authService.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 
+// signup controller
 export const signupController = asyncHandler(async (req, res) => {
   const { email, password, fullName } = req.body;
+
   const result = await signup(email, password, fullName);
 
-  return res.status(201).json({
+  res.status(201).json({
     success: true,
-    message: 'user registered successfully',
-    data: result
+    message: 'signup successful',
+    data: {
+      user: result.user,
+      token: result.token
+    }
   });
 });
 
+// signin controller
 export const signinController = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
+
   const result = await signin(email, password);
 
-  return res.status(200).json({
+  res.status(200).json({
     success: true,
-    message: 'user signed in successfully',
-    data: result
+    message: 'signin successful',
+    data: {
+      user: result.user,
+      token: result.token
+    }
   });
 });
 
-export const meController = asyncHandler(async (req, res) => {
+// get current user
+export const getCurrentUserController = asyncHandler(async (req, res) => {
   const user = await getUserById(req.user.userId);
 
-  return res.status(200).json({
+  res.status(200).json({
     success: true,
-    message: 'user profile fetched successfully',
     data: user
   });
 });

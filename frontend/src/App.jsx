@@ -225,17 +225,24 @@ function App() {
       if (mode === 'login') {
         result = await authService.signIn(formData);
         setSuccessMessage('Signed in successfully.');
+        setUser(result.user);
+        navigate('#/dashboard');
       } else {
         result = await authService.signUp({
           email: formData.email,
           password: formData.password,
           fullName: formData.fullName
         });
-        setSuccessMessage('Account created successfully.');
+        if (result.requiresVerification) {
+          setSuccessMessage('Check your email to confirm your account, then sign in.');
+          setMode('login');
+          setFormData({ email: formData.email, password: '', fullName: '' });
+        } else {
+          setSuccessMessage('Account created successfully.');
+          setUser(result.user);
+          navigate('#/dashboard');
+        }
       }
-
-      setUser(result.user);
-      navigate('#/dashboard');
     } catch (error) {
       setErrorMessage(error.message);
     } finally {

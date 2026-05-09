@@ -4,6 +4,18 @@ import logger from './logger.js';
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
+if (!supabaseUrl || !supabaseKey) {
+  logger.error('missing supabase environment variables (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY)');
+  process.exit(1);
+}
+
+export const supabase = createClient(supabaseUrl, supabaseKey, {
+  auth: {
+    autoRefreshToken: false,
+    persistSession: false
+  }
+});
+
 const readJwtPayload = (jwtToken) => {
   const tokenParts = jwtToken.split('.');
   if (tokenParts.length < 2) {
@@ -18,18 +30,13 @@ const readJwtPayload = (jwtToken) => {
   }
 };
 
-if (!supabaseUrl || !supabaseKey) {
-  logger.error('missing supabase environment variables (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY)');
-  process.exit(1);
-}
-
-const keyPayload = readJwtPayload(supabaseKey);
-if (!keyPayload || keyPayload.role !== 'service_role') {
-  logger.error('SUPABASE_SERVICE_ROLE_KEY is invalid or not a service role key');
-  process.exit(1);
-}
-
-export const supabase = createClient(supabaseUrl, supabaseKey);
+export const getServiceRoleSupabase = () => {
+  if (!supabase) {
+    logger.error('Supabase client not initialized');
+    throw new Error('Supabase client not initialized');
+  }
+  return supabase;
+};
 
 // test connection
 export const testConnection = async () => {
