@@ -1,12 +1,18 @@
-import { supabase } from '../config/supabase.js';
+import { supabase, createUserSupabaseClient } from '../config/supabase.js';
 
-const resolveAppUser = async (authUser) => {
+const AUTH_USER_ID = 'auth_user_id';
+const INVALID_TOKEN_MSG = 'invalid or expired token';
+const TABLE_USERS = 'users';
+const USER_COLUMNS = 'id, email, full_name, auth_user_id';
+
+// eslint-disable-next-line sonarjs/cognitive-complexity
+const resolveAppUser = async (client, authUser) => {
   const email = authUser.email?.toLowerCase();
 
-  const { data: linkedUser, error: linkedUserError } = await supabase
-    .from('users')
-    .select('id, email, full_name, auth_user_id')
-    .eq('auth_user_id', authUser.id)
+  const { data: linkedUser, error: linkedUserError } = await client
+    .from(TABLE_USERS)
+    .select(USER_COLUMNS)
+    .eq(AUTH_USER_ID, authUser.id)
     .single();
 
   if (linkedUser) {
@@ -18,16 +24,16 @@ const resolveAppUser = async (authUser) => {
   }
 
   if (email) {
-    const { data: emailUser, error: emailUserError } = await supabase
-      .from('users')
-      .select('id, email, full_name, auth_user_id')
+    const { data: emailUser, error: emailUserError } = await client
+      .from(TABLE_USERS)
+      .select(USER_COLUMNS)
       .eq('email', email)
       .single();
 
     if (emailUser) {
       if (!emailUser.auth_user_id) {
-        const { error: updateError } = await supabase
-          .from('users')
+        const { error: updateError } = await client
+          .from(TABLE_USERS)
           .update({ auth_user_id: authUser.id, updated_at: new Date().toISOString() })
           .eq('id', emailUser.id);
 
@@ -48,14 +54,14 @@ const resolveAppUser = async (authUser) => {
   }
 
   const fullName = authUser.user_metadata?.full_name || authUser.user_metadata?.fullName || '';
-  const { data: createdUser, error: insertError } = await supabase
-    .from('users')
+  const { data: createdUser, error: insertError } = await client
+    .from(TABLE_USERS)
     .insert([{
       email,
       full_name: fullName,
       auth_user_id: authUser.id
     }])
-    .select('id, email, full_name, auth_user_id')
+    .select(USER_COLUMNS)
     .single();
 
   if (insertError) {
@@ -85,23 +91,26 @@ export const authenticate = (req, res, next) => {
         console.error('Token validation error:', error);
         return res.status(401).json({
           success: false,
-          message: 'invalid or expired token'
+          message: INVALID_TOKEN_MSG
         });
       }
 
       if (!data?.user) {
         return res.status(401).json({
           success: false,
-          message: 'invalid or expired token'
+          message: INVALID_TOKEN_MSG
         });
       }
 
       try {
-        const appUser = await resolveAppUser(data.user);
+        const userClient = createUserSupabaseClient(token);
+        const appUser = await resolveAppUser(userClient, data.user);
+        req.supabase = userClient;
         req.user = {
           userId: appUser.id,
           authUserId: data.user.id,
-          email: data.user.email
+          email: data.user.email,
+          fullName: appUser.full_name || data.user.user_metadata?.full_name || data.user.user_metadata?.fullName || ''
         };
         return next();
       } catch (resolveError) {
@@ -116,7 +125,7 @@ export const authenticate = (req, res, next) => {
       console.error('Auth middleware error:', err);
       return res.status(401).json({
         success: false,
-        message: 'invalid or expired token'
+        message: INVALID_TOKEN_MSG
       });
     });
 };

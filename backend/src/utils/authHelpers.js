@@ -4,7 +4,7 @@ import logger from '../config/logger.js';
 
 // validate email format
 const validateEmail = (email) => {
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
   return emailRegex.test(email);
 };
 
@@ -19,7 +19,7 @@ const validatePassword = (password) => {
   if (!/[a-z]/.test(password)) {
     return { valid: false, message: 'password must contain at least one lowercase letter' };
   }
-  if (!/[0-9]/.test(password)) {
+  if (!/\d/.test(password)) {
     return { valid: false, message: 'password must contain at least one number' };
   }
   return { valid: true };

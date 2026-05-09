@@ -1,5 +1,4 @@
-import logger from '../config/logger.js';
-import { signup, signin, getUserById } from '../services/authService.js';
+import { signup, signin } from '../services/authService.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 
 // signup controller
@@ -36,7 +35,11 @@ export const signinController = asyncHandler(async (req, res) => {
 
 // get current user
 export const getCurrentUserController = asyncHandler(async (req, res) => {
-  const user = await getUserById(req.user.userId);
+  const user = {
+    id: req.user.userId,
+    email: req.user.email,
+    fullName: req.user.fullName
+  };
 
   res.status(200).json({
     success: true,

@@ -1,8 +1,10 @@
 import logger from '../config/logger.js';
-import { supabase } from '../config/supabase.js';
+
+const NOTE_FIELDS = 'id, user_id, title, content, created_at, updated_at';
+const ERROR_NOTE_NOT_FOUND = 'note not found';
 
 // Create a new note
-export const createNote = async (userId, title, content) => {
+export const createNote = async (client, userId, title, content) => {
   try {
     if (!title || !title.trim()) {
       const error = new Error('note title is required');
@@ -10,14 +12,14 @@ export const createNote = async (userId, title, content) => {
       throw error;
     }
 
-    const { data: newNote, error } = await supabase
+    const { data: newNote, error } = await client
       .from('notes')
       .insert([{
         user_id: userId,
         title: title.trim(),
         content: content ? content.trim() : ''
       }])
-      .select('id, user_id, title, content, created_at, updated_at')
+      .select(NOTE_FIELDS)
       .single();
 
     if (error) {
@@ -40,13 +42,13 @@ export const createNote = async (userId, title, content) => {
 };
 
 // Get all notes for a user
-export const getNotesByUserId = async (userId, options = {}) => {
+export const getNotesByUserId = async (client, userId, options = {}) => {
   try {
     const { sortBy = 'created_at', sortOrder = 'desc', limit = 50, offset = 0 } = options;
 
-    let query = supabase
+    let query = client
       .from('notes')
-      .select('id, user_id, title, content, created_at, updated_at', { count: 'exact' })
+      .select(NOTE_FIELDS, { count: 'exact' })
       .eq('user_id', userId);
 
     // Apply sorting
@@ -93,17 +95,17 @@ export const getNotesByUserId = async (userId, options = {}) => {
 };
 
 // Get a single note by ID (with ownership check)
-export const getNoteById = async (noteId, userId) => {
+export const getNoteById = async (client, noteId, userId) => {
   try {
-    const { data: note, error } = await supabase
+    const { data: note, error } = await client
       .from('notes')
-      .select('id, user_id, title, content, created_at, updated_at')
+      .select(NOTE_FIELDS)
       .eq('id', noteId)
       .eq('user_id', userId)
       .single();
 
     if (error && error.code === 'PGRST116') {
-      const err = new Error('note not found');
+      const err = new Error(ERROR_NOTE_NOT_FOUND);
       err.statusCode = 404;
       throw err;
     }
@@ -134,17 +136,17 @@ export const getNoteById = async (noteId, userId) => {
 };
 
 // Update a note (with ownership check)
-export const updateNote = async (noteId, userId, title, content, pinned, archived) => {
+export const updateNote = async (client, noteId, userId, title, content, pinned, archived) => {
   try {
     // Verify ownership first
-    const { data: existingNote, error: fetchError } = await supabase
+    const { data: existingNote, error: fetchError } = await client
       .from('notes')
       .select('user_id')
       .eq('id', noteId)
       .single();
 
     if (fetchError && fetchError.code === 'PGRST116') {
-      const error = new Error('note not found');
+      const error = new Error(ERROR_NOTE_NOT_FOUND);
       error.statusCode = 404;
       throw error;
     }
@@ -169,7 +171,7 @@ export const updateNote = async (noteId, userId, title, content, pinned, archive
     if (archived !== undefined) updateData.archived = archived;
     updateData.updated_at = new Date().toISOString();
 
-    const { data: updatedNote, error } = await supabase
+    const { data: updatedNote, error } = await client
       .from('notes')
       .update(updateData)
       .eq('id', noteId)
@@ -201,17 +203,17 @@ export const updateNote = async (noteId, userId, title, content, pinned, archive
 };
 
 // Delete a note (with ownership check)
-export const deleteNote = async (noteId, userId) => {
+export const deleteNote = async (client, noteId, userId) => {
   try {
     // Verify ownership first
-    const { data: existingNote, error: fetchError } = await supabase
+    const { data: existingNote, error: fetchError } = await client
       .from('notes')
       .select('user_id')
       .eq('id', noteId)
       .single();
 
     if (fetchError && fetchError.code === 'PGRST116') {
-      const error = new Error('note not found');
+      const error = new Error(ERROR_NOTE_NOT_FOUND);
       error.statusCode = 404;
       throw error;
     }
@@ -222,7 +224,7 @@ export const deleteNote = async (noteId, userId) => {
       throw error;
     }
 
-    const { error } = await supabase
+    const { error } = await client
       .from('notes')
       .delete()
       .eq('id', noteId);
