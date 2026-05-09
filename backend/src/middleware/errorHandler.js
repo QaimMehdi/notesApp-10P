@@ -1,6 +1,7 @@
 import logger from '../config/logger.js';
 
 // global error handling middleware
+// eslint-disable-next-line no-unused-vars
 export const errorHandler = (err, req, res, next) => {
   logger.error({
     message: err.message,

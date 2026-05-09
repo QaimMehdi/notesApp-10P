@@ -2,46 +2,39 @@ import { createClient } from '@supabase/supabase-js';
 import logger from './logger.js';
 
 const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_KEY;
 
-if (!supabaseUrl || !supabaseKey) {
-  logger.error('missing supabase environment variables (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY)');
+if (!supabaseUrl || !supabaseAnonKey) {
+  logger.error('missing supabase environment variables (SUPABASE_URL and SUPABASE_ANON_KEY)');
   process.exit(1);
 }
 
-export const supabase = createClient(supabaseUrl, supabaseKey, {
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     autoRefreshToken: false,
     persistSession: false
   }
 });
 
-const readJwtPayload = (jwtToken) => {
-  const tokenParts = jwtToken.split('.');
-  if (tokenParts.length < 2) {
-    return null;
-  }
 
-  try {
-    const payload = JSON.parse(Buffer.from(tokenParts[1], 'base64url').toString('utf8'));
-    return payload;
-  } catch {
-    return null;
-  }
-};
-
-export const getServiceRoleSupabase = () => {
-  if (!supabase) {
-    logger.error('Supabase client not initialized');
-    throw new Error('Supabase client not initialized');
-  }
-  return supabase;
+export const createUserSupabaseClient = (accessToken) => {
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false
+    },
+    global: {
+      headers: {
+        Authorization: `Bearer ${accessToken}`
+      }
+    }
+  });
 };
 
 // test connection
 export const testConnection = async () => {
   try {
-    const { data, error } = await supabase.auth.getSession();
+    const { error } = await supabase.auth.getSession();
     if (error) throw error;
     logger.info('supabase connection successful');
     return true;

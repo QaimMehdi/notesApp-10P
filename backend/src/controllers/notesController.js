@@ -11,7 +11,7 @@ export const createNoteController = asyncHandler(async (req, res) => {
   const { title, content } = req.body;
   const userId = req.user.userId;
 
-  const result = await createNote(userId, title, content);
+  const result = await createNote(req.supabase, userId, title, content);
 
   return res.status(201).json({
     success: true,
@@ -24,7 +24,7 @@ export const listNotesController = asyncHandler(async (req, res) => {
   const userId = req.user.userId;
   const { sortBy = 'created_at', sortOrder = 'desc', limit = 50, offset = 0 } = req.query;
 
-  const result = await getNotesByUserId(userId, {
+  const result = await getNotesByUserId(req.supabase, userId, {
     sortBy,
     sortOrder,
     limit: Math.min(parseInt(limit, 10), 100), // max 100 per request
@@ -43,7 +43,7 @@ export const getNoteController = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const userId = req.user.userId;
 
-  const result = await getNoteById(id, userId);
+  const result = await getNoteById(req.supabase, id, userId);
 
   return res.status(200).json({
     success: true,
@@ -57,7 +57,7 @@ export const updateNoteController = asyncHandler(async (req, res) => {
   const { title, content, pinned, archived } = req.body;
   const userId = req.user.userId;
 
-  const result = await updateNote(id, userId, title, content, pinned, archived);
+  const result = await updateNote(req.supabase, id, userId, title, content, pinned, archived);
 
   return res.status(200).json({
     success: true,
@@ -70,7 +70,7 @@ export const deleteNoteController = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const userId = req.user.userId;
 
-  const result = await deleteNote(id, userId);
+  const result = await deleteNote(req.supabase, id, userId);
 
   return res.status(200).json({
     success: true,

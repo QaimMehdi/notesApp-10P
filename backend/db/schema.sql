@@ -36,9 +36,22 @@ alter table notes enable row level security;
 create policy "users_can_read_own_data" on users
   for select using (auth_user_id = auth.uid());
 
+-- allow first-time linkage for migrated users by matching auth email
+create policy "users_can_read_own_email_row" on users
+  for select using (lower(email) = lower(auth.jwt() ->> 'email'));
+
 -- users can update their own data (using Supabase auth user id)
 create policy "users_can_update_own_data" on users
   for update using (auth_user_id = auth.uid());
+
+-- allow linking legacy rows that have no auth_user_id yet
+create policy "users_can_link_legacy_row" on users
+  for update
+  using (
+    auth_user_id is null
+    and lower(email) = lower(auth.jwt() ->> 'email')
+  )
+  with check (auth_user_id = auth.uid());
 
 -- allow trigger to insert new users
 create policy "users_can_insert_via_trigger" on users

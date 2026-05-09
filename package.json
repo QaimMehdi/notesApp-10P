@@ -1,0 +1,25 @@
+{
+  "name": "10pearls",
+  "version": "1.0.0",
+  "description": "A full-stack Notes application built with **Node.js + Express** (backend), **React + Vite** (frontend), and **Supabase PostgreSQL** (database), featuring user authentication, real-time note management, and comprehensive logging.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "sonar": "sonar-scanner"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/QaimMehdi/notesApp-10P.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/QaimMehdi/notesApp-10P/issues"
+  },
+  "homepage": "https://github.com/QaimMehdi/notesApp-10P#readme",
+  "devDependencies": {
+    "sonarqube-scanner": "^4.3.6"
+  }
+}

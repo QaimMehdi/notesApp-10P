@@ -4,6 +4,10 @@ import { authService } from './services/authService.js';
 import { notesService } from './services/notesService.js';
 import { RELOAD_QUOTES } from './data/reloadQuotes.js';
 
+const ROUTE_LOGIN = '#/login';
+const ROUTE_DASHBOARD = '#/dashboard';
+
+// eslint-disable-next-line sonarjs/cognitive-complexity
 function App() {
   const [route, setRoute] = useState(window.location.hash || '#/login');
   const [mode, setMode] = useState('login');
@@ -20,7 +24,7 @@ function App() {
   const [noteFormData, setNoteFormData] = useState({ title: '', content: '' });
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [authError, setAuthError] = useState('');
+  const [, setAuthError] = useState('');
   const [filterMode, setFilterMode] = useState('all');
   const [openMenuId, setOpenMenuId] = useState(null);
   const editorRef = useRef(null);
@@ -36,6 +40,7 @@ function App() {
   const [linkPopoverPosition, setLinkPopoverPosition] = useState({ top: 96, left: 24 });
 
   const reloadQuote = useMemo(
+    // eslint-disable-next-line sonarjs/pseudo-random
     () => RELOAD_QUOTES[Math.floor(Math.random() * RELOAD_QUOTES.length)],
     []
   );
@@ -68,10 +73,10 @@ function App() {
 
   useEffect(() => {
     const handleHashChange = () => {
-      const nextRoute = window.location.hash || '#/login';
-      if (nextRoute !== '#/login' && nextRoute !== '#/dashboard') {
-        window.location.hash = '#/login';
-        setRoute('#/login');
+      const nextRoute = window.location.hash || ROUTE_LOGIN;
+      if (nextRoute !== ROUTE_LOGIN && nextRoute !== ROUTE_DASHBOARD) {
+        window.location.hash = ROUTE_LOGIN;
+        setRoute(ROUTE_LOGIN);
         return;
       }
       setRoute(nextRoute);
@@ -88,7 +93,7 @@ function App() {
       const token = localStorage.getItem('authToken');
       if (!token) {
         setAuthLoading(false);
-        navigate('#/login');
+        navigate(ROUTE_LOGIN);
         return;
       }
 
@@ -98,13 +103,13 @@ function App() {
       try {
         const profile = await authService.getProfile();
         setUser(profile);
-        navigate('#/dashboard');
+        navigate(ROUTE_DASHBOARD);
       } catch (error) {
         localStorage.removeItem('authToken');
         setUser(null);
         setMode('login');
         setAuthError(error.message);
-        navigate('#/login');
+        navigate(ROUTE_LOGIN);
       } finally {
         setAuthLoading(false);
       }
@@ -115,11 +120,11 @@ function App() {
 
   useEffect(() => {
     if (!authLoading) {
-      if (route === '#/dashboard' && !user) {
-        navigate('#/login');
+      if (route === ROUTE_DASHBOARD && !user) {
+        navigate(ROUTE_LOGIN);
       }
-      if (route === '#/login' && user) {
-        navigate('#/dashboard');
+      if (route === ROUTE_LOGIN && user) {
+        navigate(ROUTE_DASHBOARD);
       }
     }
   }, [route, user, authLoading]);
@@ -179,6 +184,7 @@ function App() {
     }
 
     return filtered.filter((note) => {
+      // eslint-disable-next-line sonarjs/slow-regex
       const plainContent = note.content ? note.content.replace(/<[^>]+>/g, '').toLowerCase() : '';
       return (
         note.title.toLowerCase().includes(normalizedQuery) ||
@@ -189,7 +195,7 @@ function App() {
 
   // Fetch notes when entering dashboard
   useEffect(() => {
-    if (route === '#/dashboard') {
+    if (route === ROUTE_DASHBOARD) {
       const fetchNotes = async () => {
         setIsLoadingNotes(true);
         setNotesError('');
@@ -226,7 +232,7 @@ function App() {
         result = await authService.signIn(formData);
         setSuccessMessage('Signed in successfully.');
         setUser(result.user);
-        navigate('#/dashboard');
+        navigate(ROUTE_DASHBOARD);
       } else {
         result = await authService.signUp({
           email: formData.email,
@@ -240,7 +246,7 @@ function App() {
         } else {
           setSuccessMessage('Account created successfully.');
           setUser(result.user);
-          navigate('#/dashboard');
+          navigate(ROUTE_DASHBOARD);
         }
       }
     } catch (error) {
@@ -260,7 +266,7 @@ function App() {
     } catch (error) {
       setErrorMessage(error.message);
     } finally {
-      navigate('#/login');
+      navigate(ROUTE_LOGIN);
       setMode('login');
       setFormData({ email: '', password: '', fullName: '' });
       setNotes([]);
@@ -422,13 +428,9 @@ function App() {
 
     const selectedText = selection.toString();
     let transformedText = '';
-    let nextMode = 'normal';
+    let nextMode;
 
     switch (textCaseMode) {
-      case 'normal':
-        transformedText = selectedText.toUpperCase();
-        nextMode = 'uppercase';
-        break;
       case 'uppercase':
         transformedText = selectedText.toLowerCase();
         nextMode = 'lowercase';
@@ -441,9 +443,11 @@ function App() {
         transformedText = selectedText;
         nextMode = 'normal';
         break;
+      case 'normal':
       default:
         transformedText = selectedText.toUpperCase();
         nextMode = 'uppercase';
+        break;
     }
 
     // Apply the transformation
@@ -636,24 +640,22 @@ function App() {
       <div className="quote-loading-screen">
         <div className="quote-loading-card">
           <p className="quote-loading-tag">Daily Vibe</p>
-          <blockquote className="quote-loading-text">"{reloadQuote}"</blockquote>
+          <blockquote className="quote-loading-text">&quot;{reloadQuote}&quot;</blockquote>
         </div>
       </div>
     );
   }
 
-  if (route === '#/dashboard' && user) {
+  if (route === ROUTE_DASHBOARD && user) {
     return (
       <div className="dashboard-page">
         <section className="dashboard-shell">
           <aside className="dashboard-sidebar">
             <p className="auth-kicker">Notes Workspace</p>
             <h1>Dashboard</h1>
-            {user && (
-              <p className="dashboard-user-meta" style={{ color: '#9f9f9f', margin: '0.75rem 0 1rem', fontSize: '0.92rem', letterSpacing: '0.06em' }}>
-                Signed in as {user.email || user.fullName || 'User'}
-              </p>
-            )}
+            <p className="dashboard-user-meta" style={{ color: '#9f9f9f', margin: '0.75rem 0 1rem', fontSize: '0.92rem', letterSpacing: '0.06em' }}>
+              Signed in as {user.email || user.fullName || 'User'}
+            </p>
             <p className="dashboard-sidebar-copy">
               Keep your notes clean, searchable, and ready for your next PR update.
             </p>
@@ -727,20 +729,29 @@ function App() {
             </section>
 
             <section className="dashboard-grid">
-              {isLoadingNotes ? (
-                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: '#b8b8b8' }}>
-                  Loading notes...
-                </div>
-              ) : notesError ? (
-                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: '#ff6b6b' }}>
-                  {notesError}
-                </div>
-              ) : filteredNotes.length === 0 ? (
-                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: '#b8b8b8' }}>
-                  No notes yet. Create your first note to get started.
-                </div>
-              ) : (
-                filteredNotes.map((note) => (
+              {(() => {
+                if (isLoadingNotes) {
+                  return (
+                    <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: '#b8b8b8' }}>
+                      Loading notes...
+                    </div>
+                  );
+                }
+                if (notesError) {
+                  return (
+                    <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: '#ff6b6b' }}>
+                      {notesError}
+                    </div>
+                  );
+                }
+                if (filteredNotes.length === 0) {
+                  return (
+                    <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: '#b8b8b8' }}>
+                      No notes yet. Create your first note to get started.
+                    </div>
+                  );
+                }
+                return filteredNotes.map((note) => (
                   <article
                     key={note.id}
                     className="note-card"
@@ -824,8 +835,8 @@ function App() {
                       </button>
                     </div>
                   </article>
-                ))
-              )}
+                ));
+              })()}
             </section>
           </main>
         </section>

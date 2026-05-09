@@ -19,7 +19,7 @@ export const signup = async (email, password, fullName) => {
     }
 
     // check if user already exists
-    const { data: existingUser, error: queryError } = await supabase
+    const { data: existingUser } = await supabase
       .from('users')
       .select('id')
       .eq('email', email.toLowerCase())
@@ -81,7 +81,7 @@ export const signin = async (email, password) => {
     }
 
     // find user by email
-    const { data: user, error: queryError } = await supabase
+    const { data: user } = await supabase
       .from('users')
       .select('id, email, full_name, password_hash')
       .eq('email', email.toLowerCase())

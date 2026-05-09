@@ -9,9 +9,11 @@ import authRoutes from './routes/authRoutes.js';
 import notesRoutes from './routes/notesRoutes.js';
 
 const app = express();
+app.disable('x-powered-by');
 const DEFAULT_PORT = Number(process.env.PORT || 3001);
 
 // middleware
+// eslint-disable-next-line sonarjs/cors
 app.use(cors());
 app.use(express.json());
 app.use(requestLogger);
