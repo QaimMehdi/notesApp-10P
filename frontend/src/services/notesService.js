@@ -149,5 +149,71 @@ export const notesService = {
     } catch (error) {
       handleApiError(error);
     }
+  },
+
+  // Export all notes as a JSON file download
+  async exportNotes() {
+    try {
+      const response = await fetch(`${API_BASE_URL}/notes/export`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${getAuthToken()}`
+        }
+      });
+
+      if (!response.ok) {
+        handleUnauthorized(response);
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Failed to export notes');
+      }
+
+      const data = await response.json();
+
+      // Trigger browser file download
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `notes_export_${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      return data;
+    } catch (error) {
+      handleApiError(error);
+    }
+  },
+
+  // Import notes from a JSON file
+  async importNotes(fileContent) {
+    try {
+      const importData = JSON.parse(fileContent);
+
+      const response = await fetch(`${API_BASE_URL}/notes/import`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getAuthToken()}`
+        },
+        body: JSON.stringify(importData)
+      });
+
+      if (!response.ok) {
+        handleUnauthorized(response);
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Failed to import notes');
+      }
+
+      const data = await response.json();
+      return data;
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        throw new Error('Invalid JSON file. Please select a valid notes export file.');
+      }
+      handleApiError(error);
+    }
   }
 };
+

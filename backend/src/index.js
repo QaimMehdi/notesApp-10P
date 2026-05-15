@@ -1,8 +1,10 @@
 import express from 'express';
+import { createServer } from 'http';
 import cors from 'cors';
 import 'dotenv/config';
 import logger from './config/logger.js';
 import { testConnection } from './config/supabase.js';
+import { initializeSocketIO } from './config/socket.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { requestLogger } from './middleware/logger.js';
 import authRoutes from './routes/authRoutes.js';
@@ -10,12 +12,16 @@ import notesRoutes from './routes/notesRoutes.js';
 
 const app = express();
 app.disable('x-powered-by');
+
+// Create HTTP server so Socket.IO can attach to the same port
+const server = createServer(app);
+
 const DEFAULT_PORT = Number(process.env.PORT || 3001);
 
 // middleware
 // eslint-disable-next-line sonarjs/cors
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '5mb' }));
 app.use(requestLogger);
 
 // health check route
@@ -34,7 +40,7 @@ app.use(errorHandler);
 
 const startListening = (initialPort) => {
   const tryListen = (port) => {
-    const server = app.listen(port, () => {
+    server.listen(port, () => {
       logger.info(`server started on port ${port}`);
     });
 
@@ -63,6 +69,9 @@ const startServer = async () => {
       process.exit(1);
     }
 
+    // Initialize Socket.IO on the same HTTP server
+    initializeSocketIO(server);
+
     startListening(DEFAULT_PORT);
   } catch (err) {
     logger.error('failed to start server:', err);
@@ -73,3 +82,4 @@ const startServer = async () => {
 startServer();
 
 export default app;
+
