@@ -6,6 +6,10 @@ import {
   updateNoteController,
   deleteNoteController
 } from '../controllers/notesController.js';
+import {
+  exportNotesController,
+  importNotesController
+} from '../controllers/exportImportController.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
@@ -18,6 +22,12 @@ router.post('/', createNoteController);
 
 // GET /api/notes - List all notes for the authenticated user
 router.get('/', listNotesController);
+
+// GET /api/notes/export - Export all notes as JSON file
+router.get('/export', exportNotesController);
+
+// POST /api/notes/import - Import notes from JSON
+router.post('/import', importNotesController);
 
 // GET /api/notes/:id - Get a specific note by ID
 router.get('/:id', getNoteController);
