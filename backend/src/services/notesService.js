@@ -1,6 +1,6 @@
 import logger from '../config/logger.js';
 
-const NOTE_FIELDS = 'id, user_id, title, content, created_at, updated_at';
+const NOTE_FIELDS = 'id, user_id, title, content, pinned, archived, created_at, updated_at';
 const ERROR_NOTE_NOT_FOUND = 'note not found';
 
 // Create a new note

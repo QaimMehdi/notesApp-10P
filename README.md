@@ -1,533 +1,433 @@
-# Notes App - 10 Pearls Full-Stack Project
+# Notes Platform (10Pearls)
 
-A full-stack Notes application built with **Node.js + Express** (backend), **React + Vite** (frontend), and **Supabase PostgreSQL** (database), featuring user authentication, real-time note management, and comprehensive logging.
+A full-stack notes platform built as a production-minded reference implementation.
 
----
+- **Frontend**: React + Vite single-page app (SPA) using **Supabase Auth**
+- **Backend**: Node.js + Express API that validates **Supabase access tokens** and accesses Postgres through **Row Level Security (RLS)**
+- **Database**: Supabase Postgres (schema + policies included)
 
-## 📋 Table of Contents
+## Contents
 
-- [Features](#features)
-- [Technology Stack](#technology-stack)
-- [Project Structure](#project-structure)
-- [Setup & Installation](#setup--installation)
-- [Environment Configuration](#environment-configuration)
-- [Running the Application](#running-the-application)
-- [Testing](#testing)
-- [SonarQube Analysis](#sonarqube-analysis)
-- [Database Schema](#database-schema)
-- [API Documentation](#api-documentation)
-- [Logging](#logging)
+- [Key capabilities](#key-capabilities)
+- [Architecture](#architecture)
+- [Repository layout](#repository-layout)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [Scripts](#scripts)
+- [API reference](#api-reference)
+- [Database & RLS](#database--rls)
+- [Observability](#observability)
+- [Security & production hardening](#security--production-hardening)
+- [Quality (tests, coverage, SonarQube)](#quality-tests-coverage-sonarqube)
 - [Troubleshooting](#troubleshooting)
+- [Contributing](#contributing)
+- [License & support](#license--support)
 
----
+## Key capabilities
 
-## ✨ Features
+- **Authentication**: Email/password via Supabase Auth (email confirmation supported by Supabase)
+- **Notes CRUD**: Create, list, read, update, delete notes scoped to the authenticated user
+- **Rich text content**: Notes store HTML content authored via an in-app editor
+- **Pin + archive workflows**: Notes support `pinned` and `archived` flags
+- **Search**: Client-side search over title and content
+- **Pagination + sorting** (API): `limit`, `offset`, `sortBy`, `sortOrder` query parameters
+- **Operational hygiene**: Structured request logs (Pino) + centralized error handling
+- **Quality tooling**: Unit tests, coverage output, and SonarQube project configuration
 
-### User Authentication & Authorization
-- **Supabase Auth**: Sign up, sign in, sign out with email/password
-- **Email Verification**: Automatic confirmation link sent to registered email
-- **Session Management**: Access token stored securely in localStorage
-- **Row-Level Security (RLS)**: Database policies ensure users only access their own data
+## Architecture
 
-### Note Management
-- **CRUD Operations**: Create, read, update, delete notes
-- **Rich Formatting**: Simple HTML editor for note content
-- **Pin & Archive**: Organize notes with pinning and archival
-- **Search & Filter**: Find notes by title or content
-- **Pagination**: Load notes with limit/offset controls
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI[React + Vite SPA]
+    SJ[@supabase/supabase-js]
+  end
 
-### Application Quality
-- **Logging**: Comprehensive request/response logs using Pino
-- **Error Handling**: Global middleware for graceful error responses
-- **Exception Management**: Structured error logging and user feedback
-- **Unit Testing**: Mocha/Chai (backend) and Jest (frontend) coverage
-- **Code Analysis**: SonarQube integration for code quality metrics
+  subgraph Backend
+    API[Express API]
+  end
 
----
+  subgraph Supabase
+    AUTH[Supabase Auth]
+    DB[(Postgres + RLS)]
+  end
 
-## 🛠 Technology Stack
-
-### Backend
-- **Node.js** v18+
-- **Express.js** - Web framework
-- **Supabase** - PostgreSQL database & auth
-- **Pino** - Structured logging
-- **Mocha + Chai** - Unit testing
-- **Babel** - ES6+ transpilation
-
-### Frontend
-- **React** 18.2+
-- **Vite** - Build tool & dev server
-- **Supabase JS Client** - Auth & database integration
-- **Jest** - Unit testing
-- **CSS** - Brutalist design styling
-
-### DevOps & Quality
-- **SonarQube** - Code quality analysis
-- **Git** - Version control
-- **GitHub Actions** - CI/CD (optional)
-
----
-
-## 📁 Project Structure
-
-```
-notesApp-10P/
-├── backend/
-│   ├── src/
-│   │   ├── config/          # Supabase, logger, environment
-│   │   ├── controllers/     # Auth and notes endpoints
-│   │   ├── middleware/      # Auth, logging, error handling
-│   │   ├── routes/          # Route definitions
-│   │   ├── services/        # Business logic
-│   │   ├── utils/           # Helpers (validation, password hashing)
-│   │   └── index.js         # Express app entry
-│   ├── test/                # Mocha/Chai tests
-│   ├── db/
-│   │   └── schema.sql       # Database schema & RLS policies
-│   ├── .env                 # Backend environment variables
-│   └── package.json
-│
-├── frontend/
-│   ├── src/
-│   │   ├── services/        # Auth & notes API clients
-│   │   ├── utils/           # Supabase client config
-│   │   ├── tests/           # Jest tests
-│   │   ├── App.jsx          # Main component
-│   │   ├── App.css          # Global styles
-│   │   └── main.jsx         # React entry
-│   ├── .env                 # Frontend environment variables
-│   └── package.json
-│
-├── sonar-project.properties # SonarQube config
-├── README.md                # This file
-└── .gitignore
+  UI -->|sign up / sign in| SJ --> AUTH
+  UI -->|Authorization: Bearer <access_token>| API
+  API -->|supabase.auth.getUser(token)| AUTH
+  API -->|per-user Supabase client + RLS| DB
 ```
 
----
+**Auth model (important):** protected backend routes expect a **Supabase session access token** in the `Authorization: Bearer ...` header.
 
-## 🚀 Setup & Installation
+## Repository layout
+
+```
+.
+├── backend/                 # Express API
+│   ├── src/
+│   │   ├── config/          # logger + Supabase client
+│   │   ├── controllers/     # route handlers
+│   │   ├── middleware/      # auth, request logging, error handler
+│   │   ├── routes/          # auth + notes routes
+│   │   ├── services/        # business logic (Supabase queries)
+│   │   └── utils/           # helpers
+│   ├── db/schema.sql        # tables, indexes, RLS policies, auth trigger
+│   └── test/                # Mocha/Chai tests
+│
+├── frontend/                # React + Vite app
+│   ├── src/
+│   │   ├── services/        # auth + notes services
+│   │   ├── utils/           # api + Supabase client
+│   │   ├── data/            # app data
+│   │   └── tests/           # Jest tests
+│   └── vite.config.js
+│
+├── sonar-project.properties # SonarQube configuration (sources + coverage paths)
+└── package.json             # root scripts (Sonar)
+```
+
+## Getting started
 
 ### Prerequisites
-- Node.js v18+ and npm
-- Supabase account (free tier available)
-- Git
 
-### 1. Clone Repository
-```bash
-git clone https://github.com/QaimMehdi/notesApp-10P.git
-cd notesApp-10P
-```
+- Node.js **18+**
+- A Supabase project (free tier is fine)
 
-### 2. Backend Setup
+### 1) Create a Supabase project
+
+1. Create a project in the Supabase dashboard.
+2. Get the project **URL** and **anon/public key** from **Project Settings → API**.
+
+### 2) Initialize the database schema
+
+Run the SQL in `backend/db/schema.sql` using the Supabase **SQL editor**. This sets up:
+
+- `users` and `notes` tables
+- indexes for common queries
+- RLS policies restricting access to “current user only”
+- a trigger that links new Supabase Auth users to rows in `public.users`
+
+### 3) Configure environment variables
+
+Copy examples and fill in values:
+
 ```bash
+# Backend
 cd backend
-npm install
+copy .env.example .env
+
+# Frontend
+cd ..\frontend
+copy .env.example .env
 ```
 
-### 3. Frontend Setup
+Then update values in `backend/.env` and `frontend/.env` (details below).
+
+### 4) Install dependencies
+
 ```bash
-cd ../frontend
-npm install
+# Backend
+cd backend
+npm ci
+
+# Frontend
+cd ..\frontend
+npm ci
 ```
 
----
+### 5) Run locally
 
-## 🔐 Environment Configuration
+Terminal 1 (backend):
 
-### Backend (`.env`)
-```env
-PORT=3001
-NODE_ENV=development
-
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIs...
-SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIs...
-
-JWT_SECRET=your-jwt-secret-key
-JWT_EXPIRY=7d
-```
-
-**How to get Supabase keys:**
-1. Go to [Supabase Dashboard](https://app.supabase.com)
-2. Select your project
-3. Go to **Project Settings** → **API**
-4. Copy `URL`, `anon key`, and `service_role key`
-
-### Frontend (`.env`)
-```env
-VITE_API_BASE_URL=http://localhost:3001/api
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_KEY=eyJhbGciOiJIUzI1NiIs...
-```
-
----
-
-## 🎯 Running the Application
-
-### Start Backend (Terminal 1)
 ```bash
 cd backend
 npm run dev
 ```
-Expected output:
-```
-[timestamp] INFO: supabase connection successful
-[timestamp] INFO: server started on port 3001
-```
 
-### Start Frontend (Terminal 2)
+Terminal 2 (frontend):
+
 ```bash
 cd frontend
 npm run dev
 ```
-Expected output:
-```
-Local: http://localhost:5173
-```
 
-### Access Application
-Open browser and navigate to: **http://localhost:5173**
+- Frontend: `http://localhost:5173`
+- Backend: `http://localhost:3001/api/health`
 
----
+> The backend will automatically retry on the next port in development if `PORT` is already in use.
 
-## 🧪 Testing
+## Configuration
 
-### Run Backend Tests
-```bash
-cd backend
-npm test
-```
+### Backend environment variables (`backend/.env`)
 
-### Run Frontend Tests
-```bash
-cd frontend
-npm test
-```
+| Variable | Required | Example | Notes |
+|---|---:|---|---|
+| `PORT` | No | `3001` | API port. Defaults to `3001`. |
+| `NODE_ENV` | No | `development` | Enables dev-friendly logs and stack traces. |
+| `SUPABASE_URL` | Yes | `https://xyzcompany.supabase.co` | Supabase project URL. |
+| `SUPABASE_ANON_KEY` | Yes | `eyJ...` | Supabase anon/public API key. |
+| `LOG_LEVEL` | No | `info` | Pino log level. |
 
-### Test Coverage
-```bash
-# Backend with coverage
-npm run test:coverage
+**Present in `.env.example` but not required for the default UI flow:**
 
-# Frontend with coverage
-npm run test:coverage
-```
+- `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_PASSWORD` (not used by the current backend runtime)
+- `JWT_SECRET`, `JWT_EXPIRE` (used only by legacy backend auth endpoints; the UI uses Supabase Auth)
 
-### Manual Testing Checklist
-1. **Sign Up**
-   - Register with valid email/password
-   - Should see "Check your email"
-   - Check spam folder for confirmation link
+### Frontend environment variables (`frontend/.env`)
 
-2. **Sign In**
-   - Login with registered credentials
-   - Should redirect to dashboard
-   - Should see notes list (empty initially)
+| Variable | Required | Example | Notes |
+|---|---:|---|---|
+| `VITE_SUPABASE_URL` | Yes | `https://xyzcompany.supabase.co` | Supabase project URL. |
+| `VITE_SUPABASE_KEY` | Yes | `eyJ...` | Use the **anon/public** key only. |
+| `VITE_API_BASE_URL` | No | `http://localhost:3001/api` | Defaults to `http://localhost:3001/api`. |
 
-3. **Create Note**
-   - Click "New Note"
-   - Enter title and content
-   - Click Save
-   - Note should appear in list
+## Scripts
 
-4. **Edit Note**
-   - Click on a note
-   - Modify title/content
-   - Click Save
-   - Changes should persist
+### Backend (`backend/`)
 
-5. **Delete Note**
-   - Click delete icon
-   - Confirm deletion
-   - Note should disappear from list
+| Command | Description |
+|---|---|
+| `npm run dev` | Start API with file watching (`node --watch`). |
+| `npm start` | Start API without watch. |
+| `npm test` | Run Mocha tests. |
+| `npm run test:watch` | Run Mocha in watch mode. |
+| `npm run coverage` | Generate coverage (`nyc`) + `backend/coverage/lcov.info`. |
+| `npm run lint` | Run ESLint over `src`. |
 
-6. **Pin/Archive**
-   - Pin a note (should move to top)
-   - Archive a note (should move to Archive tab)
+### Frontend (`frontend/`)
 
----
+| Command | Description |
+|---|---|
+| `npm run dev` | Start Vite dev server. |
+| `npm run build` | Production build into `dist/`. |
+| `npm run preview` | Preview the production build. |
+| `npm test` | Run Jest tests. |
+| `npm run test:watch` | Run Jest in watch mode. |
+| `npm run lint` | Run ESLint over `src`. |
 
-## 📊 SonarQube Analysis
+### Root (`./`)
 
-### Setup SonarQube Locally
-```bash
-# Using Docker (recommended)
-docker run -d --name sonarqube \
-  -p 9000:9000 \
-  sonarqube:latest
+| Command | Description |
+|---|---|
+| `npm run sonar` | Run Sonar scanner (requires SonarQube + env vars). |
+
+## API reference
+
+Base URL (local): `http://localhost:3001/api`
+
+### Health
+
+```http
+GET /health
 ```
 
-### Run Code Analysis
-```bash
-# From project root
-sonar-scanner \
-  -Dsonar.projectKey=notesapp-10p \
-  -Dsonar.sources=backend/src,frontend/src \
-  -Dsonar.host.url=http://localhost:9000 \
-  -Dsonar.login=your-sonar-token
+Response:
+
+```json
+{ "message": "server is running" }
 ```
 
-### View Results
-Open: **http://localhost:9000** → Log in → View "notesapp-10p" project
+### Authentication
 
-### Quality Gates
-- Minimum code coverage: 60%
-- Maximum code smells: 10
-- No critical bugs allowed
+#### Get current user
 
----
-
-## 🗄️ Database Schema
-
-### Users Table
-```sql
-CREATE TABLE users (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  email VARCHAR(255) NOT NULL UNIQUE,
-  full_name VARCHAR(255),
-  auth_user_id UUID UNIQUE,
-  password_hash VARCHAR(255),
-  created_at TIMESTAMP DEFAULT now(),
-  updated_at TIMESTAMP DEFAULT now()
-);
+```http
+GET /auth/me
+Authorization: Bearer <SUPABASE_ACCESS_TOKEN>
 ```
 
-### Notes Table
-```sql
-CREATE TABLE notes (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  title VARCHAR(255) NOT NULL,
-  content TEXT,
-  pinned BOOLEAN DEFAULT false,
-  archived BOOLEAN DEFAULT false,
-  created_at TIMESTAMP DEFAULT now(),
-  updated_at TIMESTAMP DEFAULT now()
-);
-```
+Response:
 
-### Row-Level Security (RLS)
-- Users can only read/update their own rows
-- Users can only create/read/update/delete their own notes
-- Trigger auto-links Supabase auth users to app users
-
----
-
-## 📡 API Documentation
-
-### Authentication Endpoints
-
-#### Sign Up
-```
-POST /api/auth/signup
-Content-Type: application/json
-
+```json
 {
-  "email": "user@example.com",
-  "password": "SecurePassword123!",
-  "fullName": "John Doe"
-}
-
-Response: { success: true, data: { user, token } }
-```
-
-#### Sign In
-```
-POST /api/auth/signin
-Content-Type: application/json
-
-{
-  "email": "user@example.com",
-  "password": "SecurePassword123!"
-}
-
-Response: { success: true, data: { user, token } }
-```
-
-#### Get Current User
-```
-GET /api/auth/me
-Authorization: Bearer <access_token>
-
-Response: { success: true, data: { id, email, fullName } }
-```
-
-#### Sign Out
-```
-POST /api/auth/signout
-Authorization: Bearer <access_token>
-
-Response: { success: true }
-```
-
-### Notes Endpoints (All require Bearer token)
-
-#### List Notes
-```
-GET /api/notes?limit=50&offset=0&sortBy=created_at&sortOrder=desc
-Authorization: Bearer <access_token>
-
-Response: { 
-  success: true, 
-  data: [...notes],
-  pagination: { total, offset, limit, returned }
+  "success": true,
+  "data": {
+    "id": "...",
+    "email": "user@example.com",
+    "fullName": "Jane Doe"
+  }
 }
 ```
 
-#### Create Note
+> The frontend obtains `<SUPABASE_ACCESS_TOKEN>` from Supabase Auth and stores it in `localStorage` as `authToken`.
+
+### Notes (all require `Authorization: Bearer <SUPABASE_ACCESS_TOKEN>`)
+
+#### List notes
+
+```http
+GET /notes?limit=50&offset=0&sortBy=created_at&sortOrder=desc
 ```
-POST /api/notes
+
+- `limit`: max `100`
+- `offset`: `0+`
+- `sortBy`: `created_at`, `updated_at`, `title` (or any indexed column supported by the table)
+- `sortOrder`: `asc` or `desc`
+
+#### Create note
+
+```http
+POST /notes
 Content-Type: application/json
-Authorization: Bearer <access_token>
+
+{ "title": "My Note", "content": "<p>Hello</p>" }
+```
+
+#### Get note
+
+```http
+GET /notes/:id
+```
+
+#### Update note
+
+```http
+PUT /notes/:id
+Content-Type: application/json
 
 {
-  "title": "My Note",
-  "content": "<p>Content here</p>"
-}
-
-Response: { success: true, data: { note } }
-```
-
-#### Get Note
-```
-GET /api/notes/:id
-Authorization: Bearer <access_token>
-
-Response: { success: true, data: { note } }
-```
-
-#### Update Note
-```
-PUT /api/notes/:id
-Content-Type: application/json
-Authorization: Bearer <access_token>
-
-{
-  "title": "Updated Title",
-  "content": "<p>Updated content</p>",
+  "title": "Updated title",
+  "content": "<p>Updated</p>",
   "pinned": true,
   "archived": false
 }
-
-Response: { success: true, data: { note } }
 ```
 
-#### Delete Note
-```
-DELETE /api/notes/:id
-Authorization: Bearer <access_token>
+#### Delete note
 
-Response: { success: true, message: "note deleted successfully" }
+```http
+DELETE /notes/:id
 ```
 
----
+### Error model
 
-## 📝 Logging
+Errors are returned as JSON:
 
-### Request Logging
-All HTTP requests are logged with:
-- Method (GET, POST, PUT, DELETE)
-- Path (/api/auth/signin, /api/notes, etc.)
-- Status Code (200, 401, 404, 500)
-- Response Time (ms)
-
-Example log:
 ```json
-{
-  "level": "INFO",
-  "time": "2026-05-09T08:43:30.974+05:00",
-  "method": "POST",
-  "path": "/api/auth/signin",
-  "statusCode": 200,
-  "duration": "245ms"
-}
+{ "success": false, "message": "..." }
 ```
 
-### Error Logging
-Application errors are logged with:
-- Error message
-- Stack trace
-- Request context
-- User info (if authenticated)
+In development, stack traces are included.
 
-Example error log:
-```json
-{
-  "level": "ERROR",
-  "time": "2026-05-09T08:44:00.000+05:00",
-  "error": "failed to create note",
-  "userId": "uuid-here",
-  "stack": "..."
-}
-```
+## Database & RLS
 
-### View Logs
+The database is managed by Supabase Postgres.
+
+- Schema + RLS policies live in `backend/db/schema.sql`
+- RLS policies enforce “each user can only read/write their own rows”
+
+## Observability
+
+### Request logging
+
+The backend logs structured request/response metadata (method, path, status code, duration) using Pino.
+
+### Error logging
+
+Unhandled errors are captured by a global error handler and logged with stack trace and request context.
+
+## Security & production hardening
+
+This repository is a solid baseline, but a production deployment typically requires additional hardening.
+
+- **Token storage**: the SPA currently stores the Supabase access token in `localStorage`.
+  - For higher-security environments, consider HttpOnly cookies, strict CSP, and hardened XSS posture.
+- **Rich text HTML**: note content is stored and rendered as HTML.
+  - If you ever introduce sharing/collaboration, add HTML sanitization and/or a safer rich text format.
+- **CORS**: CORS is permissive in development.
+  - In production, restrict allowed origins to your frontend domain(s).
+- **Rate limiting**: not implemented by default.
+  - Add rate limits for auth-adjacent routes and write-heavy endpoints.
+- **Secrets**: never commit `.env` files; use secret managers in CI/CD.
+
+## Quality (tests, coverage, SonarQube)
+
+### Tests
+
 ```bash
-# Backend logs are output to stdout during development
-cd backend && npm run dev
+# Backend
+cd backend
+npm test
 
-# For production, pipe to file
-npm run start > app.log 2>&1
+# Frontend
+cd ..\frontend
+npm test
 ```
 
----
+### Coverage
 
-## 🐛 Troubleshooting
-
-### Issue: "Failed to fetch" or 401 errors
-**Cause**: Auth token missing or invalid
-**Fix**: 
-- Verify token is stored in localStorage
-- Clear browser storage and login again
-- Check backend is running and accessible
-
-### Issue: Database connection failed
-**Cause**: Invalid Supabase credentials
-**Fix**:
-- Verify `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `.env`
-- Ensure Supabase project is active and not deleted
-- Check network connectivity to Supabase
-
-### Issue: Email verification not sending
-**Cause**: SMTP not configured in Supabase
-**Fix**:
-- Go to Supabase Dashboard → Authentication → Providers
-- Enable Email provider and configure SMTP
-- Test with a valid email address
-
-### Issue: Notes not appearing in dashboard
-**Cause**: RLS policy blocking queries
-**Fix**:
-- Verify user is authenticated (check /api/auth/me response)
-- Check Supabase logs for RLS denial
-- Ensure user has correct auth_user_id link
-
-### Issue: Port already in use
-**Cause**: Process already running on port 3001 or 5173
-**Fix**:
 ```bash
-# Kill process on port 3001 (backend)
+# Backend
+cd backend
+npm run coverage
+
+# Frontend (Jest)
+cd ..\frontend
+npm test -- --coverage
+```
+
+Coverage outputs used by SonarQube:
+
+- `backend/coverage/lcov.info`
+- `frontend/coverage/lcov.info`
+
+### SonarQube
+
+This repo includes `sonar-project.properties` configured to scan `backend/src` and `frontend/src` and ingest the LCOV reports.
+
+1. Start SonarQube (local, optional):
+
+```bash
+docker run -d --name sonarqube -p 9000:9000 sonarqube:latest
+```
+
+2. Generate coverage (see above).
+3. Run the scanner from the repo root:
+
+```bash
+# install root dev deps
+npm ci
+
+# set env vars (PowerShell)
+$env:SONAR_HOST_URL = "http://localhost:9000"
+$env:SONAR_TOKEN = "<your_token>"
+
+npm run sonar
+```
+
+## Troubleshooting
+
+### 401 / 403 on API calls
+
+- Ensure you are sending a **Supabase access token** (not a custom JWT).
+- Clear browser storage and sign in again.
+- Confirm `SUPABASE_URL` and `SUPABASE_ANON_KEY` match the frontend’s Supabase project.
+
+### Notes missing after login
+
+- Confirm you ran `backend/db/schema.sql` and that RLS policies were applied.
+- In Supabase logs, look for RLS denials.
+
+### Email confirmation never arrives
+
+- Verify email provider settings in Supabase Auth.
+- Check spam/junk folders.
+
+### Port already in use
+
+```bash
 npx kill-port 3001
-
-# Kill process on port 5173 (frontend)
 npx kill-port 5173
 ```
 
----
+## Contributing
 
-## 📄 License
+- Keep changes scoped and consistent with the existing style.
+- Run `npm run lint` and tests for the package you modified.
+- Prefer small PRs and include screenshots for UI-affecting changes.
 
-This project is part of 10 Pearls training program.
+## License & support
 
----
-
-## 👥 Contributors
-
-- **Qaim Mehdi** - Full-stack implementation
-
----
-
-## 📞 Support
-
-For issues, questions, or feature requests, please open an GitHub issue or contact the development team.
+- This repository does not include a `LICENSE` file. If you plan to distribute it, add an explicit license.
+- For issues and feature requests, use the project’s issue tracker (or your internal ticketing system if this is a private fork).
