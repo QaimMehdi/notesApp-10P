@@ -40,7 +40,7 @@ A full-stack notes platform built as a production-minded reference implementatio
 flowchart LR
   subgraph Browser
     UI[React + Vite SPA]
-    SJ[@supabase/supabase-js]
+    SJ["supabase-js client"]
   end
 
   subgraph Backend
@@ -53,7 +53,7 @@ flowchart LR
   end
 
   UI -->|sign up / sign in| SJ --> AUTH
-  UI -->|Authorization: Bearer <access_token>| API
+  UI -->|Authorization: Bearer access_token| API
   API -->|supabase.auth.getUser(token)| AUTH
   API -->|per-user Supabase client + RLS| DB
 ```
