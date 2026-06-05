@@ -52,10 +52,10 @@ flowchart LR
     DB[(Postgres + RLS)]
   end
 
-  UI -->|sign up / sign in| SJ --> AUTH
-  UI -->|Authorization: Bearer access_token| API
-  API -->|supabase.auth.getUser(token)| AUTH
-  API -->|per-user Supabase client + RLS| DB
+  UI -->|auth| SJ --> AUTH
+  UI -->|Bearer access token| API
+  API -->|validate access token| AUTH
+  API -->|RLS scoped queries| DB
 ```
 
 **Auth model (important):** protected backend routes expect a **Supabase session access token** in the `Authorization: Bearer ...` header.
